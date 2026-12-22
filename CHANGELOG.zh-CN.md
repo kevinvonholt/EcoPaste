@@ -1,5 +1,17 @@
 # 更新日志
 
+## [Unreleased](https://github.com/ayangweb/EcoPaste/compare/v2.1.0...HEAD)
+
+### ✨ 新功能
+
+* Windows 日用版新增原图查看器、可调高度的图片卡片和链接按钮，支持结合搜索、分组与收藏筛选链接。
+* 支持将文本保存为 Markdown、按应用禁用全局快捷操作，也可选择用 Win+V 打开剪贴板面板。
+* 使用 `task build-daily` 构建便携 Windows 日用版，独立保存数据和管理自启项。
+
+### ⚠️ 升级说明
+
+* 日用版恢复备份时保留本机自启和 Win+V 设置。若要导出供官方 2.1.0 使用的备份，须先取消所有“禁用全部快捷键”应用规则。
+
 ## [2.1.0](https://github.com/ayangweb/EcoPaste/releases/tag/v2.1.0) (2026-12-21)
 
 ### ✨ 新功能

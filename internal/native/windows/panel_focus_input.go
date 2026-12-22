@@ -102,93 +102,6 @@ type panelKeyboardInput struct {
 	extraInfo uintptr
 }
 
-func asyncModifierBits() uint32 {
-	var bits uint32
-	check := func(vk uintptr, bit uint32) {
-		state, _, _ := getAsyncKeyStatePanel.Call(vk)
-		if state&0x8000 != 0 {
-			bits |= bit
-		}
-	}
-	check(0xA0, panelSideShiftL)
-	check(0xA1, panelSideShiftR)
-	check(0xA2, panelSideCtrlL)
-	check(0xA3, panelSideCtrlR)
-	check(0xA4, panelSideAltL)
-	check(0xA5, panelSideAltR)
-	check(0x5B, panelSideWinL)
-	check(0x5C, panelSideWinR)
-	return bits
-}
-
-func modifierMask(bits uint32) uint32 {
-	var mask uint32
-	if bits&(panelSideShiftL|panelSideShiftR) != 0 {
-		mask |= panelModShift
-	}
-	if bits&(panelSideCtrlL|panelSideCtrlR) != 0 {
-		mask |= panelModCtrl
-	}
-	if bits&(panelSideAltL|panelSideAltR) != 0 {
-		mask |= panelModAlt
-	}
-	if bits&(panelSideWinL|panelSideWinR) != 0 {
-		mask |= panelModWin
-	}
-	return mask
-}
-
-func (p *PanelFocus) updateModifiers(vk uint32, down bool) bool {
-	var bit uint32
-	switch vk {
-	case 0x10: // VK_SHIFT
-		if down {
-			p.modBits |= panelSideShiftL | panelSideShiftR
-		} else {
-			p.modBits &^= panelSideShiftL | panelSideShiftR
-		}
-	case 0xA0:
-		bit = panelSideShiftL
-	case 0xA1:
-		bit = panelSideShiftR
-	case 0x11: // VK_CONTROL
-		if down {
-			p.modBits |= panelSideCtrlL | panelSideCtrlR
-		} else {
-			p.modBits &^= panelSideCtrlL | panelSideCtrlR
-		}
-	case 0xA2:
-		bit = panelSideCtrlL
-	case 0xA3:
-		bit = panelSideCtrlR
-	case 0x12: // VK_MENU
-		if down {
-			p.modBits |= panelSideAltL | panelSideAltR
-		} else {
-			p.modBits &^= panelSideAltL | panelSideAltR
-		}
-	case 0xA4:
-		bit = panelSideAltL
-	case 0xA5:
-		bit = panelSideAltR
-	case 0x5B:
-		bit = panelSideWinL
-	case 0x5C:
-		bit = panelSideWinR
-	default:
-		return false
-	}
-	if bit != 0 {
-		if down {
-			p.modBits |= bit
-		} else {
-			p.modBits &^= bit
-		}
-	}
-	p.mods = modifierMask(p.modBits)
-	return true
-}
-
 // hookPointer passes the OS-owned hook payload pointer through without a
 // direct uintptr-to-unsafe.Pointer conversion, which go vet flags as unsafe.
 func hookPointer(p uintptr) unsafe.Pointer {
@@ -226,6 +139,9 @@ func keyboardHookProc(nCode, wParam, lParam uintptr) uintptr {
 	if !down && !up {
 		return nextHook(nCode, wParam, lParam)
 	}
+	if winVOwnsKey(keyboard, down) {
+		return nextHook(nCode, wParam, lParam)
+	}
 	extended := keyboard.flags&llkhfExtended != 0
 	if p.updateModifiers(keyboard.vkCode, down) {
 		if p.engaged.Load() && !p.realActive.Load() {
@@ -234,6 +150,9 @@ func keyboardHookProc(nCode, wParam, lParam uintptr) uintptr {
 			}
 		}
 		return nextHook(nCode, wParam, lParam)
+	}
+	if keyboard.vkCode == vkSpace {
+		panelSpace.record(down, time.Now())
 	}
 	if up {
 		if pending := p.swallowUpVK.Load(); pending != 0 && pending == keyboard.vkCode {
@@ -247,10 +166,18 @@ func keyboardHookProc(nCode, wParam, lParam uintptr) uintptr {
 	if visible, _, _ := isWindowVisiblePanel.Call(p.hwnd); visible == 0 {
 		return nextHook(nCode, wParam, lParam)
 	}
+	if down && p.reconcileModifiers(asyncModifierBits()) {
+		p.syncKeyboard()
+	}
 	ctrlDown := p.mods&panelModCtrl != 0
 	altDown := p.mods&panelModAlt != 0
 	if p.mods&panelModWin != 0 || (altDown && !ctrlDown) {
 		// Leave Win+*, Alt+Tab and global Alt hotkeys with the system.
+		return nextHook(nCode, wParam, lParam)
+	}
+	if down && panelHotKeys.Load().matches(keyboard.vkCode, p.mods) {
+		// Windows must dispatch WM_HOTKEY before a local panel shortcut
+		// (including copy and paste) gets a chance to consume the chord.
 		return nextHook(nCode, wParam, lParam)
 	}
 	if up {

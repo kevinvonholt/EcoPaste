@@ -32,6 +32,10 @@ const (
 	// ModeSkipSensitive keeps secret-like content out of history for this
 	// application even when the global setting collects secrets.
 	ModeSkipSensitive Mode = 1 << 4
+	// ModeBlockShortcuts ignores every global shortcut while the application
+	// is frontmost, including closing a visible panel. ModeBlockWake is the
+	// narrower rule that only keeps a hidden panel closed.
+	ModeBlockShortcuts Mode = 1 << 5
 	// ModeBlockCaptureAndWake combines the two blocking restrictions.
 	ModeBlockCaptureAndWake Mode = ModeBlockCapture | ModeBlockWake
 )
@@ -46,10 +50,11 @@ var modeFlags = [...]struct {
 	{ModeCopyPlain, "copyPlain"},
 	{ModePastePlain, "pastePlain"},
 	{ModeSkipSensitive, "skipSensitive"},
+	{ModeBlockShortcuts, "blockShortcuts"},
 }
 
 // allModeFlags is the mask of every known bit.
-const allModeFlags = ModeBlockCapture | ModeBlockWake | ModeCopyPlain | ModePastePlain | ModeSkipSensitive
+const allModeFlags = ModeBlockCapture | ModeBlockWake | ModeCopyPlain | ModePastePlain | ModeSkipSensitive | ModeBlockShortcuts
 
 // modeNameSeparator joins combined flags in their stored text form.
 const modeNameSeparator = "+"

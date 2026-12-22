@@ -29,9 +29,11 @@ var (
 	iconFolder       functionalIcon = tabler.Folder
 	iconFolderOpen   functionalIcon = tabler.FolderOpen
 	iconExternalLink functionalIcon = tabler.ExternalLink
+	iconLink         functionalIcon = tabler.Link
 	iconMail         functionalIcon = tabler.Mail
 	iconPhoto        functionalIcon = tabler.Photo
 	iconPhotoDown    functionalIcon = tabler.PhotoDown
+	iconMarkdown     functionalIcon = tabler.Markdown
 	iconFiles        functionalIcon = tabler.Files
 	iconPalette      functionalIcon = tabler.Palette
 	iconNote         functionalIcon = tabler.Note
@@ -44,6 +46,9 @@ var (
 	// equivalents, so they use matching Tabler glyphs.
 	iconCircleX functionalIcon = tabler.CircleX
 	iconDots    functionalIcon = tabler.Dots
+
+	iconQuickLook functionalIcon = tabler.Maximize
+	iconClose     functionalIcon = tabler.X
 )
 
 const (

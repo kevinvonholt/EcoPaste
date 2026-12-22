@@ -133,6 +133,7 @@ func BeginPanelFocus(hwnd, target uintptr, callbacks PanelFocusCallbacks) (*Pane
 	}
 	p.target.Store(target)
 	p.captureTargetFocus()
+	panelSpace.reset()
 	if err := p.installWindowProc(); err != nil {
 		return nil, err
 	}

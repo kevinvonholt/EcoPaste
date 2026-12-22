@@ -26,6 +26,8 @@ type SettingsValues struct {
 	ClearFiltersOnOpen     bool
 	ScrollToTopOnOpen      bool
 	Density                string
+	ImagePreviewSize       string
+	ImagePreviewHeight     uint32
 	SecretHandling         string
 	Retention              string
 	MaxCount               uint32
@@ -35,6 +37,11 @@ type SettingsValues struct {
 	Apps                   []SettingsApp
 	OpenClipboardShortcut  string
 	OpenPreferenceShortcut string
+	SaveMarkdownShortcut   string
+	// WinVSupported is set by hosts that can answer Win+V; the row is hidden
+	// everywhere else.
+	WinVSupported bool
+	WinV          bool
 }
 
 // SoundSettings keeps an imported choice available while a preset is selected.
@@ -82,6 +89,9 @@ type SettingsAppSelection struct {
 // The settings window serializes writes per application on this path so rapid
 // popup changes keep their order.
 const SourceAppModePath = "sourceApps.mode"
+
+// WinVPath is the settings change path of the Win+V option.
+const WinVPath = "shortcuts.winV"
 
 // SettingsChange is one settings control's new value.
 type SettingsChange struct {

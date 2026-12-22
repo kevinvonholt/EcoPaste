@@ -2,6 +2,7 @@ package desktopui
 
 import (
 	"github.com/ayangweb/EcoPaste/internal/i18n"
+	"github.com/ayangweb/EcoPaste/internal/presentation"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -91,9 +92,7 @@ func panelCapsules(cx *core.Scope, state *panelState) core.Node {
 func searchChange(state *panelState) func(string) {
 	return func(value string) {
 		if value == " " && state.query.Get() == "" {
-			if !state.shortcutBlocked() {
-				state.togglePreview()
-			}
+			state.pressSpace()
 			return
 		}
 		state.setQuery(value)
@@ -175,8 +174,6 @@ func panelHeader(cx *core.Scope, state *panelState) core.Node {
 		Children:  filterItems,
 	}
 
-	// The header toolbar follows macOS order from left to right: clear
-	// history, filter, settings, and window pin at the far right.
 	toolbarSlot := func(name string, child core.Node) core.Node {
 		return core.View{
 			TestID:   "history-toolbar-" + name,
@@ -195,7 +192,24 @@ func panelHeader(cx *core.Scope, state *panelState) core.Node {
 			onPress: func() { state.clearOpen.Set(true) },
 		})))
 	}
-	tools = append(tools, toolbarSlot("filter", filterMenu))
+	linkLabel := func() string { return presentation.TypeName("text", "url") }
+	linksOnly := func() bool { return state.filter.Get() == "url" }
+	tools = append(tools, toolbarSlot("links", panelIconButton(cx, iconButtonSpec{
+		icon:     iconLink,
+		label:    linkLabel,
+		tooltip:  linkLabel,
+		testID:   "history-links",
+		size:     panelHeaderIconSize,
+		selected: linksOnly,
+		onPress: func() {
+			if linksOnly() {
+				state.setFilter("")
+			} else {
+				state.setFilter("url")
+			}
+			state.restoreSearchFocus()
+		},
+	})), toolbarSlot("filter", filterMenu))
 	if state.model.OpenSettings != nil {
 		tools = append(tools, toolbarSlot("settings", panelIconButton(cx, iconButtonSpec{
 			icon:     iconSettings,

@@ -28,6 +28,7 @@ func (s *panelState) setShortcutHelpOpen(open bool) {
 }
 
 func (s *panelState) toggleShortcutHelp() {
+	s.dismissQuickLook()
 	s.setShortcutHelpOpen(!s.shortcutHelpOpen.Get())
 }
 
@@ -47,6 +48,8 @@ func bindPanelShortcuts(cx *core.Scope, state *panelState) {
 			return
 		}
 		switch {
+		case state.quickLook.open.Get():
+			state.closeQuickLook()
 		case state.filterMenuOpen.Get():
 			state.setFilterMenuOpen(false)
 		case state.groupPromptOpen.Get():
@@ -181,12 +184,12 @@ func bindPanelShortcuts(cx *core.Scope, state *panelState) {
 	})
 	navigation := core.KeyOptions{Repeat: true}
 	cx.OnKeyWith("home", navigation, func() {
-		if !state.shortcutBlocked() {
+		if !state.shortcutBlocked() && !state.scrollQuickLookPages(-quickLookScrollAll) {
 			state.jumpSelection(false)
 		}
 	})
 	cx.OnKeyWith("end", navigation, func() {
-		if !state.shortcutBlocked() {
+		if !state.shortcutBlocked() && !state.scrollQuickLookPages(quickLookScrollAll) {
 			state.jumpSelection(true)
 		}
 	})
@@ -201,23 +204,20 @@ func bindPanelShortcuts(cx *core.Scope, state *panelState) {
 		}
 	})
 	cx.OnKeyWith("pageup", navigation, func() {
-		if !state.shortcutBlocked() {
+		if !state.shortcutBlocked() && !state.scrollQuickLookPages(-1) {
 			state.pageSelection(-1)
 		}
 	})
 	cx.OnKeyWith("pagedown", navigation, func() {
-		if !state.shortcutBlocked() {
+		if !state.shortcutBlocked() && !state.scrollQuickLookPages(1) {
 			state.pageSelection(1)
 		}
 	})
 
-	preview := func() {
-		if !state.shortcutBlocked() {
-			state.togglePreview()
-		}
-	}
-	cx.OnKey("space", preview)
-	cx.OnKeyWith("space", core.KeyOptions{When: core.KeyAlways, FocusWithin: state.listAreaRef}, preview)
+	cx.OnKey("space", state.pressSpace)
+	cx.OnKeyWith("space", core.KeyOptions{When: core.KeyAlways, FocusWithin: state.listAreaRef}, state.pressSpace)
+	cx.OnKeyWith("mod+=", always, func() { state.setQuickLookActual(true) })
+	cx.OnKeyWith("mod+-", always, func() { state.setQuickLookActual(false) })
 	cx.OnKey("enter", func() {
 		if state.shortcutBlocked() || state.model.ReadOnly {
 			return
@@ -250,6 +250,7 @@ func bindPanelShortcuts(cx *core.Scope, state *panelState) {
 // the preview before running, while navigation and preview toggling keep it.
 // It leaves focus restoration to the action that owns the next surface.
 func (s *panelState) dismissPreview() {
+	s.dismissQuickLook()
 	if s.previewOpen.Get() {
 		s.clearPreviewSelection()
 		s.previewAnchorOff.Set(false)

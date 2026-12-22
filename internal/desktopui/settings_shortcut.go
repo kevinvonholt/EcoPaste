@@ -13,6 +13,7 @@ import (
 const (
 	shortcutOpenClipboardPath  = "shortcuts.openClipboard"
 	shortcutOpenPreferencePath = "shortcuts.openPreference"
+	shortcutSaveMarkdownPath   = "shortcuts.saveMarkdown"
 	shortcutRecorderWidth      = 128
 	shortcutRecorderHeight     = 28
 )
@@ -27,12 +28,35 @@ func shortcutSettings(cx *core.Scope, state *settingsState, values presentation.
 	clipboardHelp.id = "settings-info-shortcut-clipboard"
 	preferenceHelp := rule
 	preferenceHelp.id = "settings-info-shortcut-preference"
-	return settingsSection(cx, output, i18n.T(i18n.SettingsShortcutsGroup), nil,
+	markdownHelp := settingsHelp{
+		key:    i18n.SettingsSaveMarkdownHint,
+		detail: func() string { return i18n.T(i18n.SettingsShortcutRuleWindows) },
+		id:     "settings-info-shortcut-markdown",
+	}
+	rows := []core.Node{
 		settingsInfoRow(cx, output, i18n.T(i18n.SettingsOpenClipboard), clipboardHelp,
 			shortcutRecorder(cx, state, shortcutOpenClipboardPath, "clipboard", values.OpenClipboardShortcut, output, dark, disabled)),
 		settingsInfoRow(cx, output, i18n.T(i18n.SettingsOpenPreference), preferenceHelp,
 			shortcutRecorder(cx, state, shortcutOpenPreferencePath, "preference", values.OpenPreferenceShortcut, output, dark, disabled)),
-	)
+		settingsInfoRow(cx, output, i18n.T(i18n.SettingsSaveMarkdown), markdownHelp,
+			shortcutRecorder(cx, state, shortcutSaveMarkdownPath, "markdown", values.SaveMarkdownShortcut, output, dark, disabled)),
+	}
+	if values.WinVSupported {
+		rows = append(rows, winVRow(cx, state, values, output, disabled))
+	}
+	return settingsSection(cx, output, i18n.T(i18n.SettingsShortcutsGroup), nil, rows...)
+}
+
+func winVRow(cx *core.Scope, state *settingsState, values presentation.SettingsValues, output ui.Colors, disabled func() bool) core.Node {
+	title := i18n.T(i18n.SettingsWinV)
+	help := settingsHelp{key: i18n.SettingsWinVHelp, id: "settings-info-shortcut-win-v"}
+	return settingsInfoRow(cx, output, title, help, ui.Switch{
+		Label:    title,
+		TestID:   "settings-shortcut-win-v",
+		Checked:  func() bool { return values.WinV },
+		Disabled: disabled,
+		OnChange: func(on bool) { state.apply(presentation.WinVPath, on) },
+	})
 }
 
 func shortcutRecorder(cx *core.Scope, state *settingsState, path, testSuffix, value string, output ui.Colors, dark bool, disabled func() bool) core.Node {
@@ -180,19 +204,31 @@ func (s *settingsState) setShortcutSuspended(suspended bool) {
 
 func (s *settingsState) shortcutValue(path string) string {
 	values := s.values.Get()
-	if path == shortcutOpenClipboardPath {
+	switch path {
+	case shortcutOpenClipboardPath:
 		return values.OpenClipboardShortcut
+	case shortcutSaveMarkdownPath:
+		return values.SaveMarkdownShortcut
 	}
 	return values.OpenPreferenceShortcut
 }
 
-func (s *settingsState) submitShortcut(path, value string) {
-	otherPath := shortcutOpenPreferencePath
-	if path == shortcutOpenPreferencePath {
-		otherPath = shortcutOpenClipboardPath
+// shortcutInUse reports whether another EcoPaste action already owns value.
+func (s *settingsState) shortcutInUse(path, value string) bool {
+	if value == "" {
+		return false
 	}
-	other := s.shortcutValue(otherPath)
-	if value != "" && other != "" && shortcut.Same(shortcut.NSGoKey(value), shortcut.NSGoKey(other)) {
+	for _, other := range []string{shortcutOpenClipboardPath, shortcutOpenPreferencePath, shortcutSaveMarkdownPath} {
+		current := s.shortcutValue(other)
+		if other != path && current != "" && shortcut.Same(shortcut.NSGoKey(value), shortcut.NSGoKey(current)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *settingsState) submitShortcut(path, value string) {
+	if s.shortcutInUse(path, value) {
 		s.shortcutDraft = shortcut.Recording{}
 		s.shortcutPreview.Set("")
 		s.notices.failure(settingsApplyNoticeID, i18n.T(i18n.ShortcutInUse))

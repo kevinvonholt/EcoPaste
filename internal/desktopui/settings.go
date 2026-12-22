@@ -30,6 +30,9 @@ type settingsState struct {
 	appRuleTriggers   map[string]*core.Ref
 	windowSize        *core.Signal[core.Size]
 	appModes          map[string]*core.Signal[sourceapp.Mode]
+	appModeWrites     map[string]chan struct{}
+	appModeRevision   uint64
+	refreshAfterRules bool
 	shortcutTarget    *core.Signal[string]
 	shortcutPreview   *core.Signal[string]
 	shortcutRefs      map[string]*core.Ref
@@ -42,6 +45,9 @@ type settingsState struct {
 	backupPasswordAction func(string)
 
 	dataDirBusy *core.Signal[bool]
+
+	imageHeight     *core.Signal[uint32]
+	imageHeightSave func() bool
 }
 
 const (
@@ -72,6 +78,7 @@ func newSettingsState(cx *core.Scope, model Model) *settingsState {
 		pageFadeStyle:       &core.AnimatedStyle{Opacity: pageFade},
 		appRulesOpen:        core.NewSignal(cx, ""),
 		appRuleTriggers:     make(map[string]*core.Ref),
+		appModeWrites:       make(map[string]chan struct{}),
 		windowSize:          core.NewSignal(cx, core.Size{}),
 		backupBusy:          core.NewSignal(cx, false),
 		backupPasswordOpen:  core.NewSignal(cx, false),
@@ -82,6 +89,7 @@ func newSettingsState(cx *core.Scope, model Model) *settingsState {
 		shortcutRefs: map[string]*core.Ref{
 			"shortcuts.openClipboard":  new(core.Ref),
 			"shortcuts.openPreference": new(core.Ref),
+			"shortcuts.saveMarkdown":   new(core.Ref),
 		},
 	}
 	initial := presentation.SettingsValues{}
@@ -93,6 +101,7 @@ func newSettingsState(cx *core.Scope, model Model) *settingsState {
 		state.appModes[app.ID] = core.NewSignal(cx, app.Mode)
 	}
 	state.values = core.NewSignalFunc(cx, initial, settingsValuesEqual)
+	state.imageHeight = core.NewSignal(cx, initial.ImagePreviewHeight)
 	if model.BackupRequests != nil && post != nil {
 		ctx := cx.Context()
 		go func() {
@@ -169,25 +178,52 @@ func (s *settingsState) apply(path string, value any) {
 func (s *settingsState) applySourceAppMode(selection presentation.SettingsAppSelection) {
 	mode := s.appModeSignal(selection.ID, selection.Mode)
 	previous := mode.Get()
+	s.appModeRevision++
 	mode.Set(selection.Mode)
-	s.applyRemote(presentation.SourceAppModePath, selection, func() {
-		s.restoreSourceAppMode(selection.ID, previous)
-	})
+	// Each selection contains the entire rule mask. Preserve click order even
+	// if the preceding write is still in flight, without blocking the UI.
+	prior := s.appModeWrites[selection.ID]
+	done := make(chan struct{})
+	s.appModeWrites[selection.ID] = done
+	go func() {
+		if prior != nil {
+			<-prior
+		}
+		err := s.model.Apply(presentation.SourceAppModePath, selection)
+		close(done)
+		s.post(func() {
+			if s.appModeWrites[selection.ID] != done {
+				return
+			}
+			delete(s.appModeWrites, selection.ID)
+			s.finishApply(presentation.SourceAppModePath, err, func() {
+				s.restoreSourceAppMode(selection.ID, previous)
+			})
+			if len(s.appModeWrites) == 0 && s.refreshAfterRules {
+				s.refreshAfterRules = false
+				s.refresh()
+			}
+		})
+	}()
 }
 
 func (s *settingsState) applyRemote(path string, value any, rollback func()) {
 	go func() {
 		err := s.model.Apply(path, value)
 		s.post(func() {
-			if err != nil {
-				slog.Error("apply desktop setting", "module", "desktopui.settings", "setting", path, "error", err)
-				s.notices.notify(settingsApplyNoticeID, noticeFailure, i18n.T(i18n.NoticeSettingsFailed), err.Error())
-				rollback()
-				return
-			}
-			s.notices.dismiss(settingsApplyNoticeID)
+			s.finishApply(path, err, rollback)
 		})
 	}()
+}
+
+func (s *settingsState) finishApply(path string, err error, rollback func()) {
+	if err != nil {
+		slog.Error("apply desktop setting", "module", "desktopui.settings", "setting", path, "error", err)
+		s.notices.notify(settingsApplyNoticeID, noticeFailure, i18n.T(i18n.NoticeSettingsFailed), err.Error())
+		rollback()
+		return
+	}
+	s.notices.dismiss(settingsApplyNoticeID)
 }
 
 // appRuleTrigger is the pressable select field of appID's row, kept across
@@ -217,14 +253,17 @@ func (s *settingsState) replaceValues(values presentation.SettingsValues) {
 	seen := make(map[string]struct{}, len(values.Apps))
 	for _, app := range values.Apps {
 		seen[app.ID] = struct{}{}
-		s.appModeSignal(app.ID, app.Mode).Set(app.Mode)
+		if s.appModeWrites[app.ID] == nil {
+			s.appModeSignal(app.ID, app.Mode).Set(app.Mode)
+		}
 	}
 	for id := range s.appModes {
-		if _, ok := seen[id]; !ok {
+		if _, ok := seen[id]; !ok && s.appModeWrites[id] == nil {
 			delete(s.appModes, id)
 		}
 	}
 	s.values.Set(values)
+	s.syncImageHeight(values)
 }
 
 func (s *settingsState) restoreSourceAppMode(appID string, fallback sourceapp.Mode) {
@@ -294,6 +333,10 @@ func applySettingValue(v presentation.SettingsValues, path string, value any) pr
 		if s, ok := value.(string); ok {
 			v.Density = s
 		}
+	case imagePreviewSizePath:
+		if s, ok := value.(string); ok {
+			v.ImagePreviewSize = s
+		}
 	case "window.position":
 		if s, ok := value.(string); ok {
 			v.WindowPosition = s
@@ -314,6 +357,12 @@ func applySettingValue(v presentation.SettingsValues, path string, value any) pr
 		if s, ok := value.(string); ok {
 			v.OpenPreferenceShortcut = s
 		}
+	case "shortcuts.saveMarkdown":
+		if s, ok := value.(string); ok {
+			v.SaveMarkdownShortcut = s
+		}
+	case presentation.WinVPath:
+		v.WinV = value == true
 	}
 	if event, command, ok := presentation.SoundCommand(path); ok {
 		return applySoundSettingValue(v, event, command, value)
@@ -327,9 +376,22 @@ func (s *settingsState) refresh() {
 	if s.readOnly || s.model == nil || s.post == nil {
 		return
 	}
+	if len(s.appModeWrites) != 0 {
+		s.refreshAfterRules = true
+		return
+	}
+	revision := s.appModeRevision
 	go func() {
 		values := s.model.Load()
-		s.post(func() { s.replaceValues(values) })
+		s.post(func() {
+			// Enumerating apps can finish after a user has changed a rule.
+			// A stale mask would drop that rule on the next checkbox click.
+			if revision != s.appModeRevision {
+				s.refresh()
+				return
+			}
+			s.replaceValues(values)
+		})
 	}()
 }
 
@@ -434,7 +496,7 @@ func SettingsWindow(model Model) func(*core.Scope) core.Node {
 			case "general":
 				children = append(children, generalSettings(cx, state, values, output, dark, disabled, apply)...)
 			case "appearance":
-				children = append(children, appearanceSettings(cx, values, output, disabled, apply)...)
+				children = append(children, appearanceSettings(cx, state, values, output, disabled, apply)...)
 			case "clipboard":
 				children = append(children, clipboardSettings(cx, state, values, output, dark, disabled, apply)...)
 			case "interaction":

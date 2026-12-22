@@ -79,6 +79,14 @@ func historyRowMenu(cx *core.Scope, state *panelState, item presentation.History
 			OnSelect: func() { state.saveImage(item.ID) },
 		})
 	}
+	if saver, ok := state.model.History.(markdownSaver); ok && item.Kind == "text" && item.ID != "" {
+		children = append(children, ui.MenuItem{
+			TextFunc: func() string { return i18n.T(i18n.MenuSaveMarkdown) },
+			Icon:     iconMarkdown,
+			TestID:   "row-menu-save-markdown",
+			OnSelect: func() { state.runItemAction(item.ID, i18n.NoticeMarkdownSaveFailed, saver.SaveMarkdown) },
+		})
+	}
 	children = append(children, ui.MenuItem{
 		TextFunc: func() string {
 			if strings.TrimSpace(item.Note) != "" {

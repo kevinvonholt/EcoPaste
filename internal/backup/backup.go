@@ -12,6 +12,7 @@ import (
 
 	"github.com/ayangweb/EcoPaste/internal/database"
 	"github.com/ayangweb/EcoPaste/internal/i18n"
+	"github.com/ayangweb/EcoPaste/internal/storage"
 )
 
 const (
@@ -188,10 +189,13 @@ func writeContainer(ctx context.Context, target, work string, src payloadSource,
 	return nil
 }
 
+// dirSize measures the resources a backup contains, so it leaves out the same
+// preview cache as addDir.
 func dirSize(ctx context.Context, path string) (int64, error) {
 	if path == "" {
 		return 0, nil
 	}
+	previews := storage.ImagePreviewDir(path)
 	var total int64
 	err := filepath.WalkDir(path, func(entry string, d os.DirEntry, err error) error {
 		if canceled := ctx.Err(); canceled != nil {
@@ -204,6 +208,9 @@ func dirSize(ctx context.Context, path string) (int64, error) {
 			return err
 		}
 		if d.IsDir() {
+			if entry == previews {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		info, err := d.Info()

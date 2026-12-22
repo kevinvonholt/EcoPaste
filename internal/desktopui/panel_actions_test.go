@@ -1,6 +1,7 @@
 package desktopui
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -118,7 +119,7 @@ func TestPanelRowMenuActionsMatchItemKind(t *testing.T) {
 		app.WaitFor("id:history-row-pic", 2*time.Second)
 		app.RightClick("id:history-row-pic")
 		app.WaitFor("id:row-menu-save-image", 2*time.Second)
-		if app.Exists("id:row-menu-open") || app.Exists("id:row-menu-reveal") || app.Exists("id:row-menu-delete") {
+		if app.Exists("id:row-menu-open") || app.Exists("id:row-menu-reveal") || app.Exists("id:row-menu-delete") || app.Exists("id:row-menu-save-markdown") {
 			t.Fatal("image menu showed unrelated actions")
 		}
 		app.Press("id:row-menu-save-image")
@@ -127,6 +128,37 @@ func TestPanelRowMenuActionsMatchItemKind(t *testing.T) {
 			defer history.mu.Unlock()
 			return history.savedImageID == "pic"
 		})
+	})
+
+	t.Run("text saves as markdown", func(t *testing.T) {
+		history := &fakeHistory{items: []presentation.HistoryItem{
+			{ID: "note", Kind: "text", SubKind: "html", Title: "Note"},
+			{ID: "other", Kind: "text", Title: "Other"},
+			{ID: "files", Kind: "files", Title: "a.txt"},
+		}, saveTextErr: errors.New("disk full")}
+		app := startActionPanel(t, history)
+		app.WaitFor("id:history-row-files", 2*time.Second)
+		app.RightClick("id:history-row-files")
+		app.WaitFor("id:row-menu-reveal", 2*time.Second)
+		if app.Exists("id:row-menu-save-markdown") {
+			t.Fatal("files menu showed the Markdown export")
+		}
+		app.Key("escape")
+		app.RightClick("id:history-row-note")
+		app.WaitFor("text:"+i18n.T(i18n.MenuSaveMarkdown), 2*time.Second)
+		app.Press("id:row-menu-save-markdown")
+		app.WaitUntil(2*time.Second, func() bool {
+			history.mu.Lock()
+			defer history.mu.Unlock()
+			return history.savedTextID == "note"
+		})
+		app.WaitFor("text:"+i18n.T(i18n.NoticeMarkdownSaveFailed), 2*time.Second)
+		app.WaitFor("text:disk full", 2*time.Second)
+		history.mu.Lock()
+		defer history.mu.Unlock()
+		if history.copyCalls != 0 || history.pasteCalls != 0 || history.favoriteTog != 0 || history.pinnedTog != 0 {
+			t.Fatal("exporting ran another history action")
+		}
 	})
 
 	t.Run("note menu opens the editor for that row", func(t *testing.T) {

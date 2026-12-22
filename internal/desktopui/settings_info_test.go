@@ -62,6 +62,7 @@ func TestSettingsInfoButtonsRevealHintsOnHover(t *testing.T) {
 		}{
 			{"settings-info-shortcut-clipboard", i18n.SettingsShortcutRuleWindows, ""},
 			{"settings-info-shortcut-preference", i18n.SettingsShortcutRuleWindows, ""},
+			{"settings-info-shortcut-markdown", i18n.SettingsSaveMarkdownHint, i18n.T(i18n.SettingsShortcutRuleWindows)},
 		}},
 		{"appearance", []struct {
 			id     string
@@ -69,6 +70,7 @@ func TestSettingsInfoButtonsRevealHintsOnHover(t *testing.T) {
 			detail string
 		}{
 			{"settings-info-density", i18n.SettingsDensityHint, ""},
+			{"settings-info-image-preview", i18n.SettingsImagePreviewHint, ""},
 		}},
 		{"clipboard", []struct {
 			id     string

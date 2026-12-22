@@ -44,6 +44,8 @@ type historyState struct {
 	queryChanged        func()
 	previewError        error
 	previewErrorID      string
+	previewLoaded       *core.Signal[previewLoad]
+	selectionMoved      func()
 	selectedID          *core.Signal[string]
 	pendingID           *core.Signal[string]
 	deleteOpen          *core.Signal[bool]
@@ -63,6 +65,13 @@ type historyState struct {
 	previewCancel       context.CancelFunc
 	previewDirty        bool
 	pendingSearch       func() bool
+}
+
+// previewLoad names the row whose preview load finished last. selectedID moves
+// before the preview follows, so until the two match preview is another row's.
+type previewLoad struct {
+	id     string
+	failed bool
 }
 
 // updateReloadQueue collapses bursts of background updates into one posted
@@ -139,6 +148,7 @@ func newHistoryState(cx *core.Scope, model HistoryModel, visible *core.Signal[bo
 		hasMore:             core.NewSignal(cx, false),
 		failure:             core.NewSignal(cx, ""),
 		preview:             core.NewSignalFunc(cx, presentation.HistoryPreview{}, func(a, b presentation.HistoryPreview) bool { return a == b }),
+		previewLoaded:       core.NewSignal(cx, previewLoad{}),
 		selectedID:          core.NewSignal(cx, ""),
 		pendingID:           core.NewSignal(cx, ""),
 		deleteOpen:          core.NewSignal(cx, false),
@@ -226,6 +236,7 @@ func (s *historyState) cancelRequests() {
 	s.cancelListRequest()
 	if s.cancelPreviewRequest() {
 		s.preview.Set(presentation.HistoryPreview{})
+		s.previewLoaded.Set(previewLoad{})
 		s.previewDirty = true
 	}
 	s.loadingMore.Store(false)
@@ -248,6 +259,7 @@ func (s *historyState) historyQuery(offset int) presentation.HistoryQuery {
 func (s *historyState) resetPreview() {
 	s.cancelPreviewRequest()
 	s.preview.Set(presentation.HistoryPreview{})
+	s.previewLoaded.Set(previewLoad{})
 	s.previewError = nil
 	s.previewErrorID = ""
 	s.previewDirty = false
@@ -490,69 +502,16 @@ func (s *historyState) syncSelection(prevID string, prevIndex int, selectFirst b
 	s.loadPreview(id)
 }
 
-func (s *historyState) selectItem(id string) {
-	s.loadPreview(id)
-}
-
-func (s *historyState) previewVisible() bool {
-	return s.previewOpen != nil && s.previewOpen.Get()
-}
-
-func (s *historyState) previewFailure(id string) error {
-	if s.previewError == nil || s.previewErrorID != id {
-		return nil
-	}
-	return s.previewError
-}
-
-func (s *historyState) loadPreview(id string) {
-	if s.model == nil || id == "" {
-		return
-	}
-	s.selectedID.Set(id)
-	s.previewError = nil
-	s.previewErrorID = id
-	s.previewDirty = false
-	s.cancelPreviewRequest()
-	seq := s.previewSeq.Load()
-	ctx, cancel := context.WithCancel(s.ctx)
-	s.previewCancel = cancel
-	go func() {
-		defer cancel()
-		preview, err := s.model.Preview(ctx, id)
-		s.scope.Post(func() {
-			if s.previewSeq.Load() != seq || s.ctx.Err() != nil {
-				return
-			}
-			s.previewCancel = nil
-			if err != nil {
-				slog.Error("load desktop preview", "module", "desktopui.history", "error", err)
-				s.preview.Set(presentation.HistoryPreview{})
-				s.previewError = err
-				s.previewErrorID = id
-				if s.previewVisible() {
-					if s.closePreview != nil {
-						s.closePreview()
-					} else {
-						s.previewOpen.Set(false)
-					}
-					s.failNotice(i18n.NoticePreviewFailed, err)
-				}
-				return
-			}
-			s.previewError = nil
-			s.previewErrorID = ""
-			s.preview.Set(preview)
-		})
-	}()
-}
-
 func (s *historyState) clearSelection() {
 	s.selectedID.Set("")
 	s.selected.Clear()
 	s.preview.Set(presentation.HistoryPreview{})
+	s.previewLoaded.Set(previewLoad{})
 	s.previewDirty = false
 	s.cancelPreviewRequest()
+	if s.selectionMoved != nil {
+		s.selectionMoved()
+	}
 	s.closeNoteEditor()
 }
 

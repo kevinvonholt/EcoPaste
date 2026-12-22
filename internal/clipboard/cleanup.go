@@ -56,6 +56,17 @@ func (s *Service) cleanupByStorage(ctx context.Context, limit int64) (database.C
 		if used <= limit {
 			return out, nil
 		}
+		// Previews can be rendered again, so they make room before any history
+		// is deleted.
+		if s.Images != nil {
+			freed, err := s.Images.EvictPreviews(ctx, used-limit)
+			if err != nil {
+				return out, err
+			}
+			if freed > 0 {
+				continue
+			}
+		}
 		candidates, err := s.DB.CleanupCandidates(ctx)
 		if err != nil {
 			return out, err

@@ -3,6 +3,7 @@
 package desktopapp
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -29,6 +30,7 @@ type shell struct {
 	shortcuts        settings.Shortcuts
 	navigate         func(page string)
 	togglePanel      func()
+	saveMarkdown     func()
 	tray             *desktop.Tray
 	paused           func() bool
 	onTogglePause    func()
@@ -38,6 +40,13 @@ type shell struct {
 	panelVisible     func() bool
 	hotkeyOwner      *core.Scope
 	hotkeysSuspended bool
+	panelHotKeys     func([]string)
+	shortcutFailure  func(error)
+
+	// shortcutsBlocked reports whether the frontmost app opted out of every
+	// global shortcut; nil on platforms without that rule.
+	shortcutsBlocked func() bool
+	startWinV        winVStarter
 }
 
 func newShell(app *core.Scope, cfg settings.Settings, navigate func(page string), togglePanel func()) *shell {
@@ -59,7 +68,7 @@ func (s *shell) setTray(visible bool) {
 		}
 		s.tray = desktop.NewTray(s.app, desktop.TrayOptions{
 			Icon:    shellTrayIconPNG,
-			Tooltip: "EcoPaste",
+			Tooltip: cmp.Or(core.App().Name, "EcoPaste"),
 			OnClick: func() {
 				if s.togglePanel != nil {
 					s.togglePanel()
@@ -216,16 +225,41 @@ func shellHotKeyResult(bindings []shellHotKey, changed string) (error, bool) {
 }
 
 func shellHotKeyLabel(bindings settings.Shortcuts, changed string) string {
-	switch changed {
-	case "openClipboard":
-		return bindings.OpenClipboard
-	case "openPreference":
-		return bindings.OpenPreference
+	if changed == winVShortcutID {
+		return winVShortcutLabel
 	}
-	if bindings.OpenClipboard != "" {
-		return bindings.OpenClipboard
+	if changed != "" {
+		return bindings.Binding(changed)
 	}
-	return bindings.OpenPreference
+	return cmp.Or(bindings.OpenClipboard, bindings.OpenPreference, bindings.SaveMarkdown)
+}
+
+// guardShortcut keeps a global action away from apps that opted out of
+// EcoPaste's shortcuts. The frontmost app is checked at every press, so
+// switching apps restores the shortcuts without registering them again.
+func (s *shell) guardShortcut(action func()) func() {
+	return func() {
+		if s.shortcutsBlocked != nil && s.shortcutsBlocked() {
+			return
+		}
+		action()
+	}
+}
+
+func (s *shell) openClipboardShortcut() {
+	// BlockWake only refuses opening a hidden panel; a visible panel
+	// must still close through the same shortcut.
+	visible := s.panelVisible != nil && s.panelVisible()
+	if !visible && s.wakeBlocked != nil && s.wakeBlocked() {
+		return
+	}
+	if s.togglePanel != nil {
+		s.togglePanel()
+		return
+	}
+	if s.navigate != nil {
+		s.navigate(desktopui.PageHistory)
+	}
 }
 
 // registerHotKeys replaces the current owner and reports the platform's
@@ -243,34 +277,26 @@ func (s *shell) registerHotKeys(bindings settings.Shortcuts, changed string, tem
 	s.app.Run(func() { owner = s.app.Child() })
 	s.hotkeyOwner = owner
 	owner.Run(func() {
-		registered := make([]shellHotKey, 0, 2)
+		registered := make([]shellHotKey, 0, 3)
 		add := func(id, key string, action func()) {
 			if key == "" {
 				return
 			}
-			handle := desktop.RegisterHotKey(owner, shortcut.NSGoKey(key), action)
+			handle := desktop.RegisterHotKey(owner, shortcut.NSGoKey(key), s.guardShortcut(action))
 			registered = append(registered, shellHotKey{id: id, key: key, handle: handle})
 		}
-		add("openClipboard", bindings.OpenClipboard, func() {
-			// BlockWake only refuses opening a hidden panel; a visible panel
-			// must still close through the same shortcut.
-			visible := s.panelVisible != nil && s.panelVisible()
-			if !visible && s.wakeBlocked != nil && s.wakeBlocked() {
-				return
-			}
-			if s.togglePanel != nil {
-				s.togglePanel()
-				return
-			}
-			if s.navigate != nil {
-				s.navigate(desktopui.PageHistory)
-			}
-		})
+		add("openClipboard", bindings.OpenClipboard, s.openClipboardShortcut)
 		add("openPreference", bindings.OpenPreference, func() {
 			if s.navigate != nil {
 				s.navigate(desktopui.PageSettings)
 			}
 		})
+		add("saveMarkdown", bindings.SaveMarkdown, func() {
+			if s.saveMarkdown != nil {
+				s.saveMarkdown()
+			}
+		})
+		winVErr := s.registerWinV(owner, bindings)
 		finished := false
 		var stopEffect func()
 		var stopTimer func() bool
@@ -291,6 +317,15 @@ func (s *shell) registerHotKeys(bindings settings.Shortcuts, changed string, tem
 				}
 				return
 			}
+			if s.panelHotKeys != nil {
+				var keys []string
+				for _, binding := range registered {
+					if binding.handle.State() == desktop.HotKeyRegistered {
+						keys = append(keys, shortcut.NSGoKey(binding.key))
+					}
+				}
+				s.panelHotKeys(keys)
+			}
 			if temporary && s.hotkeysSuspended {
 				s.releaseHotKeys()
 			}
@@ -300,12 +335,18 @@ func (s *shell) registerHotKeys(bindings settings.Shortcuts, changed string, tem
 			}
 			if err != nil {
 				slog.Error("register global shortcut", "module", "desktopapp.hotkey", "error", err)
+				if s.shortcutFailure != nil {
+					s.shortcutFailure(err)
+				}
 			}
 		}
 		stopEffect = owner.Effect(func() {
 			err, pending := shellHotKeyResult(registered, changed)
 			if pending {
 				return
+			}
+			if err == nil && (changed == "" || changed == winVShortcutID) {
+				err = winVErr
 			}
 			s.app.Post(func() { complete(err) })
 		})
@@ -323,6 +364,9 @@ func (s *shell) releaseHotKeys() {
 	}
 	s.hotkeyOwner.Dispose()
 	s.hotkeyOwner = nil
+	if s.panelHotKeys != nil {
+		s.panelHotKeys(nil)
+	}
 }
 
 // applyShortcuts checks the new bindings against the platform before the

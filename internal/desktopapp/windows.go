@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/ayangweb/EcoPaste/internal/autostart"
-	"github.com/ayangweb/EcoPaste/internal/backup"
 	"github.com/ayangweb/EcoPaste/internal/database"
 	"github.com/ayangweb/EcoPaste/internal/desktopui"
 	"github.com/ayangweb/EcoPaste/internal/i18n"
@@ -47,6 +46,7 @@ type windowsHistory struct {
 	openPath       func(string) error
 	revealPath     func(string) error
 	saveFile       func(context.Context, core.SaveOptions) (bool, error)
+	markdown       markdownExport
 }
 
 func newPlatformRunner() (*runner, error) {
@@ -66,7 +66,7 @@ func newPlatformRunner() (*runner, error) {
 	}
 	applyStartupPendingImport(context.Background(), paths)
 	legacyimport.Prepare(context.Background(), paths)
-	store, err := settings.Open(filepath.Join(paths.Config, settings.FileName))
+	store, err := settings.OpenInitial(filepath.Join(paths.Config, settings.FileName), windowsInitialSettings())
 	if err != nil {
 		closeLogger()
 		return nil, err
@@ -201,6 +201,16 @@ func newPlatformRunner() (*runner, error) {
 		history.saveFile = func(ctx context.Context, options core.SaveOptions) (bool, error) {
 			return saveFileWithContext(ctx, app, options)
 		}
+		history.markdown.read = readClipboardText
+		history.markdown.showFailure = func(ctx context.Context, title, message string) {
+			showFailureAlert(ctx, app, title, message)
+		}
+		history.markdown.panelVisible = func() bool {
+			visible, answered := waitOnScope(app, sharedFileTimeout, func(done func(bool)) {
+				done(current.model.PanelVisible.Get())
+			})
+			return answered && visible
+		}
 		var desktopShell *shell
 		// run.go already applied the startup appearance before this callback
 		// exists; tracking the applied values avoids resetting NSGo's locale or
@@ -225,10 +235,16 @@ func newPlatformRunner() (*runner, error) {
 			})
 		}
 		desktopShell = newShell(app, snapshot, navigate, togglePanel)
+		desktopShell.panelHotKeys = windows.SetPanelHotKeys
+		desktopShell.shortcutFailure = func(err error) {
+			app.ShowAlert(core.AlertConfig{Title: i18n.T(i18n.SettingsShortcutsGroup), Message: err.Error()}, func(int) {})
+		}
 		desktopShell.paused = runtime.watcher.Paused
 		desktopShell.onTogglePause = func() { runtime.watcher.SetPaused(!runtime.watcher.Paused()) }
 		desktopShell.onCheckUpdates = func() { checkWindowsUpdates(app) }
 		desktopShell.onRestart = func() { desktop.Restart(app) }
+		appCtx := app.Context()
+		desktopShell.saveMarkdown = func() { go history.SaveClipboardMarkdown(appCtx) }
 		desktopShell.wakeBlocked = func() bool {
 			id, _ := windows.ForegroundApp()
 			return policy.BlocksWake(id)
@@ -236,6 +252,11 @@ func newPlatformRunner() (*runner, error) {
 		desktopShell.panelVisible = func() bool {
 			return current.model.PanelVisible != nil && current.model.PanelVisible.Get()
 		}
+		desktopShell.shortcutsBlocked = func() bool {
+			return foregroundBlocksShortcuts(policy, windows.ForegroundApp)
+		}
+		desktopShell.enableWinV(startWindowsWinV)
+		config.winVSupported = true
 		config.onTrayIcon = func(visible bool) {
 			app.Post(func() { desktopShell.setTray(visible) })
 		}
@@ -301,7 +322,7 @@ func newPlatformRunner() (*runner, error) {
 // applyStartupPendingImport finishes an overwrite import interrupted by a
 // crash or exit before settings and the database are opened.
 func applyStartupPendingImport(ctx context.Context, paths *storage.Paths) {
-	result, applied, err := backup.ApplyPendingImport(ctx, paths)
+	result, applied, err := applyWindowsPendingImport(ctx, paths)
 	if err != nil {
 		slog.Error("apply pending backup import", "module", "desktopapp.startup", "error", err)
 		return

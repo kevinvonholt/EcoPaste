@@ -21,7 +21,7 @@ const (
 	// are its own rather than the popover's defaults.
 	sourceAppRulesWidth  core.Points = 286
 	sourceAppRulesGap    core.Points = 4
-	sourceAppRulesHeight core.Points = 220
+	sourceAppRulesHeight core.Points = 246
 )
 
 // Mirrors ui's private quick transition so the Select field's state fill
@@ -44,6 +44,7 @@ var settingsAppRules = [...]struct {
 	{sourceapp.ModeSkipSensitive, i18n.SettingsAppModeSkipSensitive, i18n.SettingsAppRuleSkipSensitiveHelp},
 	{sourceapp.ModePastePlain, i18n.SettingsAppModePastePlain, i18n.SettingsAppRulePastePlainHelp},
 	{sourceapp.ModeBlockWake, i18n.SettingsAppModeBlockWake, i18n.SettingsAppRuleBlockWakeHelp},
+	{sourceapp.ModeBlockShortcuts, i18n.SettingsAppModeBlockShortcuts, i18n.SettingsAppRuleBlockShortcutsHelp},
 }
 
 func settingsAppModeText(mode sourceapp.Mode) (summary, detail string) {

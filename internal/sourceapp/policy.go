@@ -2,6 +2,7 @@ package sourceapp
 
 import (
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -11,6 +12,9 @@ import (
 type Policy struct {
 	mu          sync.RWMutex
 	permissions map[string]Permission
+	// shortcutBlocks holds the folded IDs of the applications that opted out
+	// of global shortcuts, so a key press does not scan the permissions.
+	shortcutBlocks map[string]struct{}
 }
 
 // NewPolicy returns an empty policy, where every application is allowed.
@@ -33,6 +37,7 @@ func (p *Policy) Replace(permissions []Permission) {
 	}
 	p.mu.Lock()
 	p.permissions = next
+	p.shortcutBlocks = shortcutBlocks(next)
 	p.mu.Unlock()
 }
 
@@ -44,6 +49,7 @@ func (p *Policy) Apply(permission Permission) {
 	}
 	p.mu.Lock()
 	p.permissions[permission.AppID] = permission
+	p.shortcutBlocks = shortcutBlocks(p.permissions)
 	p.mu.Unlock()
 }
 
@@ -92,6 +98,40 @@ func (p *Policy) BlocksCapture(id string) bool {
 // frontmost.
 func (p *Policy) BlocksWake(id string) bool {
 	return p.ModeFor(id).Has(ModeBlockWake)
+}
+
+// HasShortcutBlocks reports whether any application opted out of the global
+// shortcuts, so callers can skip identifying the frontmost one.
+func (p *Policy) HasShortcutBlocks() bool {
+	if p == nil {
+		return false
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return len(p.shortcutBlocks) > 0
+}
+
+// BlocksShortcuts reports whether every global shortcut is ignored while id
+// is frontmost. IDs are matched whole but without case: Windows reports an
+// executable path with whatever case its launcher used.
+func (p *Policy) BlocksShortcuts(id string) bool {
+	if p == nil || id == "" {
+		return false
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	_, blocked := p.shortcutBlocks[strings.ToLower(id)]
+	return blocked
+}
+
+func shortcutBlocks(permissions map[string]Permission) map[string]struct{} {
+	blocks := make(map[string]struct{})
+	for id, permission := range permissions {
+		if permission.Mode.Has(ModeBlockShortcuts) {
+			blocks[strings.ToLower(id)] = struct{}{}
+		}
+	}
+	return blocks
 }
 
 // CopyPlain reports whether copies from id are stored as plain text.

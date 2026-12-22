@@ -21,11 +21,19 @@ import (
 // ThumbnailMaxEdge is the longest edge of a list thumbnail.
 const ThumbnailMaxEdge = 300
 
+// imageDirs hold one image's files. Remove relies on the original coming first
+// and the preview last; see writePreview.
+var imageDirs = []string{"origin", "thumbnails", previewDirName}
+
 // ImageStore keeps clipboard images as PNG files sharded by the first
 // two hex digits of their content hash.
 type ImageStore struct {
 	mu   sync.RWMutex
 	root string
+	// previewGate admits one preview render at a time, so scrolling past many
+	// large screenshots decodes them in turn instead of all at once.
+	previewGate  chan struct{}
+	previewLimit int64
 }
 
 // StoredImage is what ingesting one image produced.
@@ -39,13 +47,17 @@ type StoredImage struct {
 
 // NewImageStore returns the image store under a data root.
 func NewImageStore(resources string) *ImageStore {
-	return &ImageStore{root: filepath.Join(resources, "clipboard-images")}
+	return &ImageStore{
+		root:         filepath.Join(resources, imageDirName),
+		previewGate:  make(chan struct{}, 1),
+		previewLimit: previewCacheLimit,
+	}
 }
 
 // Rebase points the store at the clipboard images under another data root.
 func (s *ImageStore) Rebase(resources string) {
 	s.mu.Lock()
-	s.root = filepath.Join(resources, "clipboard-images")
+	s.root = filepath.Join(resources, imageDirName)
 	s.mu.Unlock()
 }
 
@@ -95,12 +107,12 @@ func (s *ImageStore) ThumbPath(fileName string) string {
 	return filepath.Join(s.rootDir(), "thumbnails", shardName(fileName), fileName)
 }
 
-// Remove deletes an image's original and thumbnail, ignoring missing
+// Remove deletes an image's original, thumbnail and preview, ignoring missing
 // files.
 func (s *ImageStore) Remove(fileName string) error {
 	root := s.rootDir()
 	shard := shardName(fileName)
-	for _, dir := range []string{"origin", "thumbnails"} {
+	for _, dir := range imageDirs {
 		if err := os.Remove(filepath.Join(root, dir, shard, fileName)); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("remove image: %w", err)
 		}
@@ -108,13 +120,13 @@ func (s *ImageStore) Remove(fileName string) error {
 	return nil
 }
 
-// FileSize returns the combined size of an image's original and thumbnail
-// files. Missing files count as zero.
+// FileSize returns the combined size of an image's original, thumbnail and
+// preview files. Missing files count as zero.
 func (s *ImageStore) FileSize(fileName string) (int64, error) {
 	root := s.rootDir()
 	shard := shardName(fileName)
 	var total int64
-	for _, dir := range []string{"origin", "thumbnails"} {
+	for _, dir := range imageDirs {
 		info, err := os.Stat(filepath.Join(root, dir, shard, fileName))
 		if err != nil {
 			if os.IsNotExist(err) {
@@ -127,12 +139,12 @@ func (s *ImageStore) FileSize(fileName string) (int64, error) {
 	return total, nil
 }
 
-// Usage returns the total size of the clipboard image files, originals and
-// thumbnails, under the store.
+// Usage returns the total size of the clipboard image files, originals,
+// thumbnails and previews, under the store.
 func (s *ImageStore) Usage(ctx context.Context) (int64, error) {
 	root := s.rootDir()
 	var total int64
-	for _, dir := range []string{"origin", "thumbnails"} {
+	for _, dir := range imageDirs {
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
@@ -170,8 +182,8 @@ func (s *ImageStore) Usage(ctx context.Context) (int64, error) {
 	return total, nil
 }
 
-// RemoveUnreferenced deletes originals and thumbnails whose file names
-// no history row references. It returns the removed file count and
+// RemoveUnreferenced deletes originals, thumbnails and previews whose file
+// names no history row references. It returns the removed file count and
 // bytes removed before ctx was canceled.
 func (s *ImageStore) RemoveUnreferenced(ctx context.Context, referenced map[string]struct{}) (int, int64, error) {
 	return s.removeUnreferenced(ctx, referenced, time.Time{})
@@ -190,7 +202,7 @@ func (s *ImageStore) removeUnreferenced(ctx context.Context, referenced map[stri
 		files int
 		bytes int64
 	)
-	for _, dir := range []string{"origin", "thumbnails"} {
+	for _, dir := range imageDirs {
 		if err := ctx.Err(); err != nil {
 			return files, bytes, err
 		}

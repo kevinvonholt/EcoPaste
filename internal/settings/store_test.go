@@ -249,8 +249,43 @@ func TestUpdateRejectsDuplicateShortcuts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Update(map[string]any{"shortcuts": map[string]any{"openPreference": " alt+c "}}); err == nil {
-		t.Fatal("expected an error")
+	if got := store.Snapshot().Shortcuts.SaveMarkdown; got != "" {
+		t.Fatalf("Markdown shortcut = %q, want it unassigned", got)
+	}
+	for _, patch := range []map[string]any{
+		{"openPreference": " alt+c "},
+		{"saveMarkdown": "ALT+C"},
+		{"saveMarkdown": "alt + x"},
+	} {
+		if _, err := store.Update(map[string]any{"shortcuts": patch}); err == nil {
+			t.Fatalf("duplicate %v was accepted", patch)
+		}
+	}
+	if _, err := store.Update(map[string]any{"shortcuts": map[string]any{"saveMarkdown": "Control+Alt+M"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Update(map[string]any{"shortcuts": map[string]any{"openClipboard": "control+alt+m"}}); err == nil {
+		t.Fatal("the Markdown shortcut was not protected")
+	}
+	// Any number of actions may be left unassigned.
+	if _, err := store.Update(map[string]any{"shortcuts": map[string]any{
+		"openClipboard": "", "openPreference": "", "saveMarkdown": "",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOpenLeavesMarkdownShortcutUnassignedInExistingSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	if err := os.WriteFile(path, []byte(`{"shortcuts":{"openClipboard":"Alt+V","openPreference":"Alt+X"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Snapshot().Shortcuts; got != (Shortcuts{OpenClipboard: "Alt+V", OpenPreference: "Alt+X"}) {
+		t.Fatalf("shortcuts = %+v", got)
 	}
 }
 

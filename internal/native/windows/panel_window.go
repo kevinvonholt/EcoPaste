@@ -134,6 +134,15 @@ func PaintHiddenPanelWindow(hwnd uintptr) bool {
 	return ok != 0
 }
 
+// OwnPanelWindow makes child an owned popup of owner, so it stays above it
+// whenever Windows raises either one. NSGo panels have no parent option.
+func OwnPanelWindow(child, owner uintptr) {
+	if child == 0 || owner == 0 {
+		return
+	}
+	_, _, _ = panelSetWindowLongPtrW.Call(child, panelGwlHwndParent, owner)
+}
+
 func installPanelSubclass(hwnd uintptr, binding *panelWindowBinding, capsule bool) error {
 	panelSubclassesMu.Lock()
 	defer panelSubclassesMu.Unlock()

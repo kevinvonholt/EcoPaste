@@ -70,3 +70,23 @@ func TestSettingsWorkAreaPrefersDisplayContainingWindow(t *testing.T) {
 		t.Fatalf("work area = %+v, ok=%v", work, ok)
 	}
 }
+
+func TestSettingsPageFitsShortSecondaryDisplayAtEachScale(t *testing.T) {
+	for _, scale := range []core.Points{1, 1.5, 2} {
+		work := core.Bounds{
+			Origin: core.Point{X: -1280 / scale},
+			Size:   core.Size{Width: 1280 / scale, Height: 720 / scale},
+		}
+		anchor := core.WindowFrame{X: work.Origin.X + 120, Y: 30, Width: 480, Height: 420}
+		displays := []core.DisplayInfo{
+			{Main: true, Frame: core.Bounds{Size: core.Size{Width: 1920, Height: 1080}}},
+			{VisibleFrame: work},
+		}
+		selected, ok := settingsWorkArea(anchor, displays)
+		frame := settingsTargetFrame(anchor, 39, 1200, float64(selected.Size.Height), selected, ok)
+		if !ok || frame.X < work.Origin.X || frame.X+frame.Width > 0 ||
+			frame.Y < work.Origin.Y || frame.Y+frame.Height > work.Size.Height {
+			t.Fatalf("scale %v, settings frame %+v escaped work area %+v", scale, frame, work)
+		}
+	}
+}

@@ -180,6 +180,8 @@
     "groupNameEmpty": "分组名称不能为空",
     "groupNameLong": "分组名称最多 %d 个字符",
     "historyItemMissing": "找不到该记录",
+    "markdownExtension": "请使用以 .md 结尾的文件名",
+    "markdownNoText": "没有可存储的文本",
     "invalidRetention": "无法识别保留时长 %q",
     "invalidRetentionUnit": "无法识别保留时长单位 %q",
     "invalidSourceApp": "来源应用的设置无效",
@@ -197,6 +199,7 @@
     "permissionSettings": "无法打开系统权限设置，请稍后重试。",
     "permissionUnavailable": "此权限暂不可用，请稍后重试。",
     "readApp": "无法读取来源应用：%w",
+    "readClipboard": "无法读取剪贴板：%w",
     "readDataDir": "无法读取数据目录 %s：%w",
     "readDataFile": "无法读取数据文件 %s：%w",
     "readImage": "无法读取图片：%w",
@@ -205,6 +208,7 @@
     "revealUnsupportedWindows": "该记录不支持在文件夹中显示",
     "saveApp": "无法保存来源应用：%w",
     "saveImage": "无法存储图片：%w",
+    "saveMarkdown": "无法写入 Markdown 文件：%w",
     "selectBundle": "请选择 macOS 应用（.app）",
     "shortcutInUse": "该快捷键已被其他操作使用",
     "shortcutMissingKey": "快捷键缺少按键",
@@ -228,7 +232,8 @@
     "writeDataFile": "无法写入数据文件 %s：%w",
     "invalidHistoryCount": "无法识别记录数量 %q",
     "invalidHistoryStorage": "无法识别历史存储空间上限 %q",
-    "invalidCaptureSize": "采集大小上限必须在 0 MB（不限）到 1 GB 之间"
+    "invalidCaptureSize": "采集大小上限必须在 0 MB（不限）到 1 GB 之间",
+    "invalidImagePreview": "图片高度必须在 80 到 480 px 之间，且为 10 的倍数"
   },
   "file": {
     "folder": "文件夹",
@@ -271,6 +276,7 @@
     "reveal": "在 Finder 中显示",
     "revealWindows": "在文件夹中显示",
     "saveImage": "存储图片…",
+    "saveMarkdown": "存储为 Markdown…",
     "sendEmail": "撰写邮件",
     "unfavorite": "取消收藏",
     "ungrouped": "未分组",
@@ -313,6 +319,7 @@
     "info": "提示",
     "loading": "正在处理…",
     "loadingHelp": "完成后会显示结果。",
+    "markdownSaveFailed": "存储为 Markdown 失败",
     "noteSaveFailed": "保存备注失败",
     "noteSaved": "备注已保存",
     "openFailed": "打开失败",
@@ -413,6 +420,16 @@
   },
   "preview": {
     "imageLabel": "剪贴板图片预览",
+    "quickLook": {
+      "actualSize": "1:1",
+      "actualSizeHint": "显示实际大小",
+      "close": "关闭预览",
+      "failed": "无法加载图片。",
+      "fit": "适应",
+      "fitHint": "适应屏幕",
+      "open": "查看原始尺寸",
+      "retry": "重试"
+    },
     "titleFiles": "文件预览",
     "titleImage": "图片预览",
     "titleText": "文本预览"
@@ -433,10 +450,11 @@
     },
     "apps": {
       "intro": "点按应用右侧的按钮可选择多项规则；全部取消勾选则为“不限制”。“密码”和“钥匙串访问”默认不记录。",
-      "introWindows": "点按应用右侧的规则按钮，可组合多项规则；全部取消勾选即为“不限制”。",
+      "introWindows": "点按应用右侧的规则按钮，可组合多项规则；全部取消勾选即为“不限制”。“禁用面板快捷键”仅在该应用处于前台时阻止打开面板；“禁用全部快捷键”会让 EcoPaste 的所有全局快捷键在该应用中失效，仍可使用托盘图标。",
       "mode": {
         "allowed": "不限制",
         "blockCapture": "不记录",
+        "blockShortcuts": "禁用全部快捷键",
         "blockWake": "禁用面板快捷键",
         "copyPlain": "复制为纯文本",
         "pastePlain": "粘贴为纯文本",
@@ -449,6 +467,7 @@
       "ruleCaptureConflict": "关闭“不记录”后，可设置复制格式和敏感内容规则。",
       "ruleHelp": {
         "blockCapture": "不保存此应用复制的任何内容。",
+        "blockShortcuts": "此应用处于前台时，EcoPaste 的所有全局快捷键均不生效；仍可使用托盘图标。",
         "blockWake": "此应用处于前台时，面板快捷键不生效。",
         "copyPlain": "此应用复制的富文本以纯文本保存。",
         "pastePlain": "从面板向此应用粘贴富文本时，移除格式。",
@@ -502,6 +521,19 @@
       "compact": "紧凑",
       "standard": "标准",
       "comfortable": "宽松"
+    },
+    "imagePreview": {
+      "title": "图片预览",
+      "hint": "设置图片卡片的最大高度。“跟随密度”沿用小缩略图；其他尺寸铺满整行，长截图从顶部裁切，置顶图片最高 96 px。",
+      "size": "图片大小",
+      "density": "跟随密度",
+      "small": "小（120 px）",
+      "medium": "中（180 px）",
+      "large": "大（280 px）",
+      "custom": "自定义",
+      "height": "自定义高度（px）",
+      "heightIncrease": "增大图片高度",
+      "heightDecrease": "减小图片高度"
     },
     "general": {
       "appearanceGroup": "外观",
@@ -586,9 +618,13 @@
       "idle": "点按录制快捷键",
       "openClipboard": "打开剪贴板",
       "openPreference": "打开设置",
+      "saveMarkdown": "将剪贴板存储为 Markdown",
+      "saveMarkdownHint": "将剪贴板中的当前文本存储为 .md 文件，每次可选择存储位置。",
       "recording": "请按下快捷键",
       "rule": "快捷键需包含 Command、Option 或 Control；F1–F12 可单独使用。",
-      "ruleWindows": "快捷键需包含 Ctrl、Alt 或 Win；F1–F12 可单独使用。"
+      "ruleWindows": "快捷键需包含 Ctrl、Alt 或 Win；F1–F12 可单独使用。",
+      "winV": "使用 Win+V 打开",
+      "winVHelp": "按 Win+V 打开或关闭面板，替代 Windows 剪贴板历史。开启前请先关闭其他 Win+V 映射（如 PowerToys 中的映射）。"
     },
     "sort": {
       "created": "创建时间",

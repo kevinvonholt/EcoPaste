@@ -161,7 +161,48 @@ func TestSettingsShortcutRecorderAppliesAndClears(t *testing.T) {
 	if call := waitShortcutApply(t, settingsModel); call.path != "shortcuts.openClipboard" || call.value != "" {
 		t.Fatalf("clear applied %+v, want empty open clipboard shortcut", call)
 	}
-	app.WaitFor("text:"+i18n.T(i18n.SettingsShortcutIdle)+" >> nth=0", 2*time.Second)
+	// The Markdown shortcut starts out idle, so the cleared one is the second.
+	app.WaitFor("text:"+i18n.T(i18n.SettingsShortcutIdle)+" >> nth=1", 2*time.Second)
+}
+
+func TestSettingsMarkdownShortcutStartsUnassignedAndStaysUnique(t *testing.T) {
+	settingsModel := newShortcutTestSettings()
+	app := startShortcutSettings(t, settingsModel)
+	app.WaitFor("text:"+i18n.T(i18n.SettingsSaveMarkdown), 2*time.Second)
+	app.WaitFor("text:"+i18n.T(i18n.SettingsShortcutIdle), 2*time.Second)
+
+	rejects := func(field, key string) {
+		t.Helper()
+		app.Press("id:settings-shortcut-" + field)
+		waitSuspend(t, settingsModel, true)
+		app.KeyDown("alt")
+		app.KeyDown(key)
+		app.WaitFor("text:"+i18n.T(i18n.ShortcutInUse)+" >> nth=0", 2*time.Second)
+		app.KeyUp(key)
+		app.KeyUp("alt")
+		app.Key("escape")
+		waitSuspend(t, settingsModel, false)
+		select {
+		case call := <-settingsModel.applied:
+			t.Fatalf("duplicate shortcut was applied: %+v", call)
+		default:
+		}
+	}
+	rejects("markdown", "c")
+	rejects("markdown", "x")
+
+	app.Press("id:settings-shortcut-markdown")
+	waitSuspend(t, settingsModel, true)
+	app.KeyDown("alt")
+	app.KeyDown("m")
+	if call := waitShortcutApply(t, settingsModel); call.path != "shortcuts.saveMarkdown" || call.value != "Alt+M" {
+		t.Fatalf("applied %+v, want Alt+M for the Markdown export", call)
+	}
+	waitSuspend(t, settingsModel, false)
+	app.KeyUp("m")
+	app.KeyUp("alt")
+	app.WaitFor("text:Alt+M", 2*time.Second)
+	rejects("clipboard", "m")
 }
 
 func TestSettingsShortcutRecorderMapsArrowAndClearsWithDelete(t *testing.T) {

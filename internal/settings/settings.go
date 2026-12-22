@@ -37,6 +37,24 @@ const (
 type Shortcuts struct {
 	OpenClipboard  string `json:"openClipboard"`
 	OpenPreference string `json:"openPreference"`
+	// WinV lets EcoPaste answer Win+V instead of the Windows clipboard
+	// history. Other platforms ignore it.
+	WinV bool `json:"winV"`
+	// SaveMarkdown exports the current clipboard text; empty until recorded.
+	SaveMarkdown string `json:"saveMarkdown"`
+}
+
+// Binding returns the shortcut stored under a settings.json key.
+func (s Shortcuts) Binding(key string) string {
+	switch key {
+	case "openClipboard":
+		return s.OpenClipboard
+	case "openPreference":
+		return s.OpenPreference
+	case "saveMarkdown":
+		return s.SaveMarkdown
+	}
+	return ""
 }
 
 type Clipboard struct {
@@ -106,6 +124,11 @@ const (
 // Display controls how much of each history item the panel shows.
 type Display struct {
 	Density Density `json:"density"`
+	// ImagePreviewSize sizes image cards independently of Density.
+	ImagePreviewSize ImagePreviewSize `json:"imagePreviewSize"`
+	// ImagePreviewHeight is the card height of ImagePreviewCustom. It keeps the
+	// last custom choice while a preset is selected.
+	ImagePreviewHeight uint32 `json:"imagePreviewHeight"`
 }
 
 type Density string
@@ -202,8 +225,12 @@ func Default() Settings {
 				ConfirmDelete:       true,
 				Sort:                SortUpdatedAt,
 			},
-			Sounds:    Sounds{Copy: Sound{Effect: SoundTap}, Paste: Sound{Effect: SoundDrop}},
-			Display:   Display{Density: DensityStandard},
+			Sounds: Sounds{Copy: Sound{Effect: SoundTap}, Paste: Sound{Effect: SoundDrop}},
+			Display: Display{
+				Density:            DensityStandard,
+				ImagePreviewSize:   ImagePreviewDensity,
+				ImagePreviewHeight: imagePreviewMediumHeight,
+			},
 			Sensitive: Sensitive{Handling: SecretHandlingMask},
 			History:   History{Retention: Retention{Unit: RetentionForever}},
 			Window:    Window{Position: PositionFollowCursor},

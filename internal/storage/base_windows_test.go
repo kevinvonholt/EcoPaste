@@ -39,3 +39,29 @@ func TestDefaultBaseHomeOverridesPlatformLocation(t *testing.T) {
 		t.Fatalf("DefaultBase() = %q, want %q", base, want)
 	}
 }
+
+func TestWindowsDailyBuildHasIndependentManifest(t *testing.T) {
+	local := t.TempDir()
+	releaseBase := windowsDataBase(local, ReleaseBundleID)
+	custom := t.TempDir()
+	if err := SetRoot(releaseBase, Prod, custom); err != nil {
+		t.Fatal(err)
+	}
+	daily, err := Resolve(windowsDataBase(local, DailyBundleID), Prod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if daily.Root != filepath.Join(local, DailyBundleID, Prod) || daily.Base == releaseBase {
+		t.Fatalf("unexpected daily storage root %q", daily.Root)
+	}
+	official, err := Resolve(releaseBase, Prod)
+	if err != nil || official.Root != custom {
+		t.Fatalf("official storage changed: %+v, %v", official, err)
+	}
+	if windowsDataBase(local, DevelopmentBundleID) != releaseBase {
+		t.Fatal("development mode should keep its existing dev directory")
+	}
+	if other := windowsDataBase(local, "com.example.ecopaste"); other == releaseBase || other == daily.Base {
+		t.Fatalf("custom application resolves to an existing profile: %s", other)
+	}
+}

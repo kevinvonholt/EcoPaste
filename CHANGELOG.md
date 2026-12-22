@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased](https://github.com/ayangweb/EcoPaste/compare/v2.1.0...HEAD)
+
+### ✨ Features
+
+* Windows Daily adds an original-size image viewer, adjustable image cards and a Links button that works with search, groups and favorites.
+* Save text as Markdown, disable global actions for individual apps, or optionally assign Win+V to the clipboard panel.
+* Build a portable Windows copy with its own profile and startup identity using `task build-daily`.
+
+### ⚠️ Upgrade Notice
+
+* Daily keeps its local login and Win+V settings during restore. Clear all “Disable All Shortcuts” app rules before exporting a backup for official 2.1.0.
+
 ## [2.1.0](https://github.com/ayangweb/EcoPaste/releases/tag/v2.1.0) (2026-12-21)
 
 ### ✨ Features

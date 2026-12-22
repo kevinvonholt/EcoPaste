@@ -238,7 +238,11 @@ func (b *windowsBackup) merge(ctx context.Context, path, password string) (out p
 	var next settings.Settings
 	var settingsErr error
 	if b.store != nil && len(merged.Settings) > 0 {
-		previous := b.store.Snapshot().Clipboard.Sounds
+		local := b.store.Snapshot()
+		previous := local.Clipboard.Sounds
+		if core.App().ID == storage.DailyBundleID {
+			keepLocalIntegration(merged.Settings, local)
+		}
 		next, settingsErr = b.store.Update(merged.Settings)
 		if settingsErr == nil {
 			b.reloadSounds(ctx, previous)
@@ -288,7 +292,7 @@ func (b *windowsBackup) overwrite(ctx context.Context, path, password string) (o
 		}
 		return out, fmt.Errorf("close clipboard database: %w", err)
 	}
-	imported, applied, applyErr := backup.ApplyPendingImport(ctx, b.paths)
+	imported, applied, applyErr := applyWindowsPendingImport(ctx, b.paths)
 	if applyErr == nil && applied {
 		if reloadErr := b.reloadData(ctx, previous); reloadErr != nil {
 			return out, fmt.Errorf("reload after backup import: %w", reloadErr)

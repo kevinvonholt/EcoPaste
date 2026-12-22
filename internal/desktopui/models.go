@@ -33,6 +33,11 @@ type HistoryModel interface {
 	Updates() <-chan struct{}
 }
 
+// markdownSaver is available on hosts with a native Markdown save dialog.
+type markdownSaver interface {
+	SaveMarkdown(context.Context, string) error
+}
+
 // SettingsModel reads and writes the persisted settings.
 type SettingsModel interface {
 	Load() presentation.SettingsValues
@@ -77,6 +82,12 @@ type Model struct {
 	// PanelVisible reports whether the panel window is currently shown. When
 	// nil, history updates are applied regardless of panel visibility.
 	PanelVisible *core.Signal[bool]
+	// QuickLook shows images at their original size in a window of its own.
+	// When nil, images open in the preview popover like other content.
+	QuickLook *QuickLook
+	// SpacePress reads the Space key, whose release a non-activating panel
+	// never receives. When nil, holding Space acts like tapping it.
+	SpacePress func() SpacePress
 }
 
 const (

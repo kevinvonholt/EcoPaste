@@ -300,10 +300,11 @@ func (h *windowsHistory) item(ctx context.Context, entry database.Item, cfg sett
 func historyDisplay(cfg settings.Clipboard) presentation.PanelDisplay {
 	textLines, imageHeight, fileCount := cfg.Display.Density.Metrics()
 	return presentation.PanelDisplay{
-		TextMaxLines:   int(textLines),
-		ImageMaxHeight: int(imageHeight),
-		FileMaxCount:   int(fileCount),
-		ShowOriginal:   cfg.Content.ShowOriginalPreview,
+		TextMaxLines:       int(textLines),
+		ImageMaxHeight:     int(imageHeight),
+		ImagePreviewHeight: int(cfg.Display.ImageHeight()),
+		FileMaxCount:       int(fileCount),
+		ShowOriginal:       cfg.Content.ShowOriginalPreview,
 	}
 }
 
@@ -381,9 +382,11 @@ func (h *windowsHistory) Preview(ctx context.Context, id string) (presentation.H
 		leading := ""
 		if entry.Width != nil && entry.Height != nil {
 			leading = i18n.Tf(i18n.ImageSizeTitle, *entry.Width, *entry.Height)
+			preview.ImageWidth, preview.ImageHeight = int(*entry.Width), int(*entry.Height)
 		}
 		preview.Meta = previewMeta(entry, leading)
 		preview.ImagePath = h.images.OriginPath(entry.Content)
+		preview.ImageBytes = fileBytes(preview.ImagePath)
 	case database.KindFiles:
 		files := clipboard.DecodeFiles(entry.Content)
 		entries := presentation.DescribeFileEntries(files, entry.FileTypes, presentation.FilePreviewEntryLimit)
@@ -399,8 +402,10 @@ func (h *windowsHistory) Preview(ctx context.Context, id string) (presentation.H
 		}
 		preview.FileList = list
 		if len(entries) == 1 && entries[0].IsImage && entries[0].Exists {
-			if _, _, ok := h.cachedImageSize(entries[0].Path); ok {
+			if width, height, ok := h.cachedImageSize(entries[0].Path); ok {
 				preview.ImagePath = entries[0].Path
+				preview.ImageWidth, preview.ImageHeight = width, height
+				preview.ImageBytes = fileBytes(preview.ImagePath)
 			}
 		}
 	default:
@@ -424,6 +429,16 @@ func (h *windowsHistory) Preview(ctx context.Context, id string) (presentation.H
 		}
 	}
 	return preview, nil
+}
+
+// fileBytes is the size of the file at path, or 0 when it cannot be read; the
+// viewer reports a missing file itself when it loads the image.
+func fileBytes(path string) int64 {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	return info.Size()
 }
 
 func previewMeta(item *database.Item, leading string) string {

@@ -91,6 +91,7 @@ func TestPanelChromeMatchesMacOSGeometry(t *testing.T) {
 
 	toolbar := []string{
 		"history-toolbar-clear",
+		"history-toolbar-links",
 		"history-toolbar-filter",
 		"history-toolbar-settings",
 		"history-toolbar-pin",
@@ -109,7 +110,7 @@ func TestPanelChromeMatchesMacOSGeometry(t *testing.T) {
 		}
 		previousEnd = float64(view.Frame.Origin.X + view.Frame.Size.Width)
 	}
-	for _, id := range []string{"history-clear", "history-filter", "history-open-settings", "history-pin-window"} {
+	for _, id := range []string{"history-clear", "history-links", "history-filter", "history-open-settings", "history-pin-window"} {
 		app.WaitFor("id:"+id, 2*time.Second)
 	}
 
@@ -149,6 +150,7 @@ func TestPanelToolbarIconsCenteredInSlots(t *testing.T) {
 	}
 	for _, id := range []string{
 		"history-toolbar-clear",
+		"history-toolbar-links",
 		"history-toolbar-filter",
 		"history-toolbar-settings",
 		"history-toolbar-pin",

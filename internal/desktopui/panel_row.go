@@ -57,6 +57,7 @@ func panelDisplay(model Model) presentation.PanelDisplay {
 	if got.FileMaxCount > 0 {
 		display.FileMaxCount = got.FileMaxCount
 	}
+	display.ImagePreviewHeight = got.ImagePreviewHeight
 	display.ShowOriginal = got.ShowOriginal
 	return display
 }
@@ -112,19 +113,13 @@ func historyRowInkStyle(cx *core.Scope, state *panelState, id string, kind histo
 
 // historyRowPressable owns left clicks and hover tracking so single and double
 // click actions can follow the configured behavior without the list also
-// opening the preview.
+// opening the preview. Hover covers the Quick Look button as well, or moving
+// the pointer onto it would end the hover that shows it.
 func historyRowPressable(cx *core.Scope, state *panelState, item presentation.HistoryRow, listRow core.ListRow) core.Node {
-	return core.View{
-		Ref:   state.rowRef(item.ID),
+	row := core.View{
 		Style: core.Style{Width: core.Pct(100), Position: core.Relative},
 		OnPress: func(event core.PressEvent) {
 			state.clickRow(item.ID, event.Clicks)
-		},
-		OnMouseEnter: func(core.MouseEvent) {
-			state.setHoveredRow(item.ID)
-		},
-		OnMouseLeave: func(core.MouseEvent) {
-			state.clearHoveredRow(item.ID)
 		},
 		Desktop: core.DesktopViewProps{
 			DragFiles: func() []string {
@@ -136,6 +131,21 @@ func historyRowPressable(cx *core.Scope, state *panelState, item presentation.Hi
 			historyRowSelectionLayer(cx, state, item.ID),
 			historyRowNode(cx, state, item, listRow),
 		},
+	}
+	children := []core.Node{row}
+	if button := historyRowQuickLook(cx, state, item); button != nil {
+		children = append(children, button)
+	}
+	return core.View{
+		Ref:   state.rowRef(item.ID),
+		Style: core.Style{Width: core.Pct(100), Position: core.Relative},
+		OnMouseEnter: func(core.MouseEvent) {
+			state.setHoveredRow(item.ID)
+		},
+		OnMouseLeave: func(core.MouseEvent) {
+			state.clearHoveredRow(item.ID)
+		},
+		Children: children,
 	}
 }
 
@@ -286,6 +296,9 @@ func historyRowContent(cx *core.Scope, state *panelState, item presentation.Hist
 		return historyRowNote(cx, state, item, display, dark)
 	}
 	if item.ImagePath != "" && (item.Kind == "image" || item.Kind == "files") {
+		if display.ImagePreviewHeight > 0 {
+			return historyRowImageCard(cx, state, item, display.ImagePreviewHeight)
+		}
 		return historyRowImage(cx, item, display)
 	}
 	if item.Kind == "files" && len(item.Files) > 0 {

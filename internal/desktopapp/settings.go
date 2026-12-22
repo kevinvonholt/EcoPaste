@@ -33,12 +33,15 @@ var settingPaths = map[string][]string{
 	"content.showOriginalPreview": {"clipboard", "content", "showOriginalPreview"},
 	"content.sort":                {"clipboard", "content", "sort"},
 	"display.density":             {"clipboard", "display", "density"},
+	"display.imagePreviewSize":    {"clipboard", "display", "imagePreviewSize"},
+	"display.imagePreviewHeight":  {"clipboard", "display", "imagePreviewHeight"},
 	"window.position":             {"clipboard", "window", "position"},
 	"window.clearFiltersOnOpen":   {"clipboard", "window", "clearFiltersOnOpen"},
 	"window.scrollToTopOnOpen":    {"clipboard", "window", "scrollToTopOnOpen"},
 	"sensitive.handling":          {"clipboard", "sensitive", "handling"},
 	"shortcuts.openClipboard":     {"shortcuts", "openClipboard"},
 	"shortcuts.openPreference":    {"shortcuts", "openPreference"},
+	"shortcuts.saveMarkdown":      {"shortcuts", "saveMarkdown"},
 }
 
 const (
@@ -65,6 +68,7 @@ type desktopSettings struct {
 	onAutoStart           func(enabled bool, persist func() error) error
 	onShortcuts           func(bindings settings.Shortcuts, changed string) error
 	onShortcutRecording   func(recording bool)
+	winVSupported         bool
 	sounds                *windowsSounds
 	backup                settingsBackup
 	settingsScope         *core.Scope
@@ -156,6 +160,7 @@ func (s *desktopSettings) Load() presentation.SettingsValues {
 	} else {
 		values = settingsValues(s.store.Snapshot(), dataDir)
 	}
+	values.WinVSupported = s.winVSupported
 	if s.canRestoreDataDir != nil {
 		values.CanRestoreDataDir = s.canRestoreDataDir()
 	}
@@ -178,6 +183,9 @@ func (s *desktopSettings) Apply(path string, value any) error {
 		defer cancel()
 		return s.setAppMode(ctx, selection.ID, selection.Name, selection.Mode)
 	}
+	if path == presentation.WinVPath {
+		return s.applyWinV(value)
+	}
 	if event, command, ok := presentation.SoundCommand(path); ok {
 		if s.sounds == nil {
 			return i18n.Error(i18n.ErrorSoundSave)
@@ -195,11 +203,9 @@ func (s *desktopSettings) Apply(path string, value any) error {
 		return err
 	}
 	shortcutKey := ""
-	if path == "shortcuts.openClipboard" {
-		shortcutKey = "openClipboard"
-	}
-	if path == "shortcuts.openPreference" {
-		shortcutKey = "openPreference"
+	switch path {
+	case "shortcuts.openClipboard", "shortcuts.openPreference", "shortcuts.saveMarkdown":
+		shortcutKey = keys[len(keys)-1]
 	}
 	var previousShortcuts settings.Shortcuts
 	if shortcutKey != "" {
@@ -239,13 +245,8 @@ func (s *desktopSettings) Apply(path string, value any) error {
 	}
 	if shortcutKey != "" && s.onShortcuts != nil {
 		if err := s.onShortcuts(s.store.Snapshot().Shortcuts, shortcutKey); err != nil {
-			latest := s.store.Snapshot().Shortcuts
-			current := latest.OpenClipboard
-			previous := previousShortcuts.OpenClipboard
-			if shortcutKey == "openPreference" {
-				current = latest.OpenPreference
-				previous = previousShortcuts.OpenPreference
-			}
+			current := s.store.Snapshot().Shortcuts.Binding(shortcutKey)
+			previous := previousShortcuts.Binding(shortcutKey)
 			combo, _ := value.(string)
 			// A backup or another settings window may have replaced this value
 			// while the platform answered; its newer choice owns the binding.
@@ -280,6 +281,12 @@ func normalizeSettingValue(path string, value any) (any, error) {
 			return nil, i18n.Error(i18n.ErrorInvalidCaptureSize)
 		}
 		return mb, nil
+	case "display.imagePreviewHeight":
+		height, err := parseSettingUint(value)
+		if err != nil || !settings.ValidImagePreviewHeight(height) {
+			return nil, i18n.Error(i18n.ErrorInvalidImagePreview)
+		}
+		return height, nil
 	case "history.maxCount":
 		count, err := parseSettingUint(value)
 		if err != nil {
@@ -341,6 +348,8 @@ func settingsValues(snapshot settings.Settings, dataDir string) presentation.Set
 		ClearFiltersOnOpen:     cfg.Window.ClearFiltersOnOpen,
 		ScrollToTopOnOpen:      cfg.Window.ScrollToTopOnOpen,
 		Density:                string(cfg.Display.Density),
+		ImagePreviewSize:       string(cfg.Display.ImagePreviewSize),
+		ImagePreviewHeight:     cfg.Display.ImagePreviewHeight,
 		SecretHandling:         string(cfg.Sensitive.Handling),
 		Retention:              settings.FormatRetention(cfg.History.Retention),
 		MaxCount:               cfg.History.MaxCount,
@@ -349,5 +358,7 @@ func settingsValues(snapshot settings.Settings, dataDir string) presentation.Set
 		MaxImageMB:             cfg.Capture.MaxImageMB,
 		OpenClipboardShortcut:  snapshot.Shortcuts.OpenClipboard,
 		OpenPreferenceShortcut: snapshot.Shortcuts.OpenPreference,
+		SaveMarkdownShortcut:   snapshot.Shortcuts.SaveMarkdown,
+		WinV:                   snapshot.Shortcuts.WinV,
 	}
 }

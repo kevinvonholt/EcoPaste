@@ -54,7 +54,9 @@ func (s *historyState) pruneRowRefs(rows []presentation.HistoryRow) {
 // revealIndex scrolls the list just enough to make row index fully visible,
 // matching macOS NSTableView scrollRowToVisible: a row already in view keeps
 // the current scroll position, while a row below the viewport lands at its
-// bottom and a row above it lands at its top.
+// bottom and a row above it lands at its top. A card taller than the viewport,
+// which a large image height allows, lands at its top unless it already fills
+// the view, so repeated clicks do not bounce between its two ends.
 func (s *historyState) revealIndex(index int) {
 	if s.listRef == nil {
 		return
@@ -74,7 +76,11 @@ func (s *historyState) revealIndex(index int) {
 		if top >= viewTop-revealSlack && bottom <= viewBottom+revealSlack {
 			return
 		}
-		if top < viewTop {
+		tall := card.Size.Height > viewport.Size.Height
+		if tall && top <= viewTop+revealSlack && bottom >= viewBottom-revealSlack {
+			return
+		}
+		if tall || top < viewTop {
 			s.listRef.ScrollToIndexAt(index, 0, 0, false)
 			return
 		}

@@ -24,6 +24,51 @@ func waitRuleCheckbox(t *testing.T, app *nsgotest.App, id string, checked, disab
 	})
 }
 
+func TestLateSettingsRefreshKeepsNewAppRules(t *testing.T) {
+	const id = "app.exe"
+	store := &fakeSettings{values: presentation.SettingsValues{Apps: []presentation.SettingsApp{{ID: id}}}}
+	store.applyFn = func(_ string, value any) {
+		store.values.Apps[0].Mode = value.(presentation.SettingsAppSelection).Mode
+	}
+	posts := make(chan func(), 4)
+	var state *settingsState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		if state == nil {
+			state = newSettingsState(cx, Model{Settings: store, Post: func(fn func()) { posts <- fn }})
+		}
+		return core.View{}
+	})
+	next := func() func() {
+		t.Helper()
+		select {
+		case fn := <-posts:
+			return fn
+		case <-time.After(2 * time.Second):
+			t.Fatal("settings work did not complete")
+			return nil
+		}
+	}
+	run := func(fn func()) { app.Post(fn); app.Settle() }
+	run(state.refresh)
+	stale := next()
+	run(func() {
+		state.applySourceAppMode(presentation.SettingsAppSelection{ID: id, Mode: sourceapp.ModeBlockCapture})
+	})
+	run(next())
+	run(stale)
+	run(func() {
+		if got := state.appModes[id].Get(); got != sourceapp.ModeBlockCapture {
+			t.Errorf("old refresh dropped capture protection: %v", got)
+		}
+	})
+	run(next())
+	run(func() {
+		if state.appModes[id].Get() != sourceapp.ModeBlockCapture {
+			t.Error("replacement refresh dropped capture protection")
+		}
+	})
+}
+
 func TestSettingsSourceAppsRulesPopoverCombinesRules(t *testing.T) {
 	settingsModel := &fakeSettings{values: presentation.SettingsValues{
 		Sort: "updatedAtDesc", Retention: "forever",

@@ -18,6 +18,8 @@ import (
 // caret untouched. The capsule is bound to the main window natively (owned
 // popup), since PanelOptions has no parent option.
 func fillClipboardPanel(app *core.Scope, model desktopui.Model, handles *panelHandles) {
+	model.QuickLook = openQuickLookWindow(app, handles)
+	model.SpacePress = panelSpacePress
 	mainView, capsuleView, blankListDrag, prepareShow, fadeOut := desktopui.ClipboardPanelWindows(model)
 	handles.prepareShow = prepareShow
 	handles.fadeOut = fadeOut

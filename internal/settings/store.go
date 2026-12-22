@@ -27,12 +27,25 @@ type Store struct {
 
 // Open loads the settings file, creating it with defaults on first run.
 func Open(path string) (*Store, error) {
+	return OpenInitial(path, Default())
+}
+
+// OpenInitial is Open for an app whose first run starts from initial. Existing
+// files still take Default for fields they omit, so a new starting value never
+// changes the look of a profile that is already in use.
+func OpenInitial(path string, initial Settings) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("create settings dir: %w", err)
 	}
 	current, exists, err := load(path)
 	if err != nil {
 		return nil, err
+	}
+	if !exists {
+		if err := validate(initial); err != nil {
+			return nil, err
+		}
+		current = initial
 	}
 	s := &Store{path: path, current: current}
 	if !exists {
@@ -242,10 +255,16 @@ func validate(s Settings) error {
 	if err := validateDecoded(s); err != nil {
 		return err
 	}
-	clipboard := normalizeShortcut(s.Shortcuts.OpenClipboard)
-	preference := normalizeShortcut(s.Shortcuts.OpenPreference)
-	if clipboard != "" && preference != "" && clipboard == preference {
-		return errors.New("global shortcuts must be unique")
+	seen := map[string]bool{}
+	for _, binding := range []string{s.Shortcuts.OpenClipboard, s.Shortcuts.OpenPreference, s.Shortcuts.SaveMarkdown} {
+		key := normalizeShortcut(binding)
+		if key == "" {
+			continue
+		}
+		if seen[key] {
+			return errors.New("global shortcuts must be unique")
+		}
+		seen[key] = true
 	}
 	return nil
 }
@@ -325,8 +344,11 @@ func ValidSoundHash(hash string) bool {
 }
 
 func validateDisplay(s Settings) error {
-	return validateOneOf("clipboard.display.density", s.Clipboard.Display.Density,
-		DensityCompact, DensityStandard, DensityComfortable)
+	if err := validateOneOf("clipboard.display.density", s.Clipboard.Display.Density,
+		DensityCompact, DensityStandard, DensityComfortable); err != nil {
+		return err
+	}
+	return validateImagePreview(s.Clipboard.Display)
 }
 
 func validateSensitive(s Settings) error {

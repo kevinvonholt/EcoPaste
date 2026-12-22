@@ -95,12 +95,15 @@ type GroupRename struct {
 	Name string
 }
 
-// PanelDisplay is the list density configured in settings.
+// PanelDisplay is the list density configured in settings. ImagePreviewHeight
+// replaces ImageMaxHeight with full-width image cards up to that height; 0
+// keeps the density's thumbnails.
 type PanelDisplay struct {
-	TextMaxLines   int
-	ImageMaxHeight int
-	FileMaxCount   int
-	ShowOriginal   bool
+	TextMaxLines       int
+	ImageMaxHeight     int
+	ImagePreviewHeight int
+	FileMaxCount       int
+	ShowOriginal       bool
 }
 
 // HistoryItem is one row the history list can show without knowing how
@@ -146,7 +149,8 @@ type HistoryQuery struct {
 	Offset       int
 }
 
-// HistoryPreview is the full content behind one list row.
+// HistoryPreview is the full content behind one list row. ImageWidth,
+// ImageHeight and ImageBytes describe the file at ImagePath, 0 when unknown.
 type HistoryPreview struct {
 	Enabled             bool
 	Kind                string
@@ -156,6 +160,9 @@ type HistoryPreview struct {
 	RichText            string
 	RichFormat          string
 	ImagePath           string
+	ImageWidth          int
+	ImageHeight         int
+	ImageBytes          int64
 	FileList            *FilePreviewList
 	NeedsFullDiskAccess bool
 }

@@ -105,15 +105,15 @@ func TestModeCombinations(t *testing.T) {
 			}
 		}
 	}
-	if valid != 20 {
-		t.Errorf("valid selections = %d, want 20", valid)
+	if valid != 40 {
+		t.Errorf("valid selections = %d, want 40", valid)
 	}
 	for _, value := range []string{"", "silent", "blockCapture+", "+blockWake", "allowed+blockWake", "copyPlain+copyPlain", "pastePlain+copyPlain", "blockCapture+blockWake"} {
 		if _, ok := ParseMode(value); ok {
 			t.Errorf("ParseMode(%q) accepted an invalid value", value)
 		}
 	}
-	for _, mode := range []Mode{1 << 5, 1 << 6, ModeBlockCapture | 1<<7} {
+	for _, mode := range []Mode{1 << 6, 1 << 7, ModeBlockCapture | 1<<7} {
 		if IsMode(mode) {
 			t.Errorf("IsMode(%08b) = true", mode)
 		}
@@ -121,7 +121,7 @@ func TestModeCombinations(t *testing.T) {
 }
 
 func TestModeBlockCaptureHasPriority(t *testing.T) {
-	independent := ModeBlockWake | ModePastePlain
+	independent := ModeBlockWake | ModePastePlain | ModeBlockShortcuts
 	mode := independent | ModeCopyPlain | ModeSkipSensitive
 	blocked := mode.WithRule(ModeBlockCapture, true)
 	if blocked != independent|ModeBlockCapture {

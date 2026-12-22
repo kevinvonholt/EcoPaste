@@ -62,7 +62,7 @@ func generalSettings(cx *core.Scope, state *settingsState, values presentation.S
 	}
 }
 
-func appearanceSettings(cx *core.Scope, values presentation.SettingsValues, output ui.Colors, disabled func() bool, apply applyFunc) []core.Node {
+func appearanceSettings(cx *core.Scope, state *settingsState, values presentation.SettingsValues, output ui.Colors, disabled func() bool, apply applyFunc) []core.Node {
 	return []core.Node{
 		ui.FormSection{
 			Title: i18n.T(i18n.SettingsAppearanceGroup),
@@ -95,6 +95,7 @@ func appearanceSettings(cx *core.Scope, values presentation.SettingsValues, outp
 					{Value: "comfortable", LabelFunc: func() string { return i18n.T(i18n.SettingsDensityComfortable) }},
 				}, disabled, apply),
 		),
+		imagePreviewSection(cx, state, values, output, disabled, apply),
 	}
 }
 

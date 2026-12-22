@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ayangweb/EcoPaste/internal/i18n"
+	"github.com/ayangweb/EcoPaste/internal/storage"
 )
 
 type backupManifest struct {
@@ -128,6 +129,7 @@ func addDir(ctx context.Context, writer *zip.Writer, root, prefix string, buffer
 	if _, err := os.Stat(root); os.IsNotExist(err) {
 		return nil
 	}
+	previews := storage.ImagePreviewDir(root)
 	var files []string
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if canceled := ctx.Err(); canceled != nil {
@@ -140,6 +142,9 @@ func addDir(ctx context.Context, writer *zip.Writer, root, prefix string, buffer
 			return err
 		}
 		if d.IsDir() {
+			if path == previews {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if skipName(d.Name()) {

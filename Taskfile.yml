@@ -36,6 +36,12 @@ tasks:
     cmds:
       - nsgo build{{.BUILD_JOBS}} -target {{.BUILD_TARGETS}} cmd/ecopaste
 
+  build-daily:
+    desc: 构建独立的 Windows 日用版（无安装器和自动更新）
+    platforms: [windows]
+    cmds:
+      - nsgo build -jobs 1 -name EcoPasteDaily -id com.kevinvonholt.eco-paste.daily -channel none -installers=false -output build/daily -target {{.BUILD_TARGETS}} cmd/ecopaste
+
   size:
     desc: 统计双架构应用与 DMG 体积，可指定 PACKAGE_OUTPUT（macOS）
     cmds:

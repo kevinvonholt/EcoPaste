@@ -29,6 +29,7 @@ func (s *panelState) clearPreviewSelection() {
 // after the focused preview card unmounts, as macOS does when its popover
 // closes.
 func (s *panelState) closePreview() {
+	s.closeQuickLook()
 	wasOpen := s.previewOpen.Get()
 	s.clearPreviewSelection()
 	s.previewAnchorOff.Set(false)

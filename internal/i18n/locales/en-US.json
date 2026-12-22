@@ -180,6 +180,8 @@
     "groupNameEmpty": "Enter a group name",
     "groupNameLong": "Group name must be %d characters or fewer",
     "historyItemMissing": "Clipboard item not found",
+    "markdownExtension": "Choose a file name ending in .md",
+    "markdownNoText": "There’s no text to save",
     "invalidRetention": "Unrecognized retention period %q",
     "invalidRetentionUnit": "Unrecognized retention unit %q",
     "invalidSourceApp": "The source app setting is invalid",
@@ -197,6 +199,7 @@
     "permissionSettings": "Couldn’t open the permission settings. Try again later.",
     "permissionUnavailable": "This permission is unavailable. Try again later.",
     "readApp": "Couldn’t read the source app: %w",
+    "readClipboard": "Couldn’t read the clipboard: %w",
     "readDataDir": "Couldn’t read the data folder %s: %w",
     "readDataFile": "Couldn’t read the data file %s: %w",
     "readImage": "Couldn’t read the image: %w",
@@ -205,6 +208,7 @@
     "revealUnsupportedWindows": "This item can’t be shown in File Explorer",
     "saveApp": "Couldn’t save the source app: %w",
     "saveImage": "Couldn’t save the image: %w",
+    "saveMarkdown": "Couldn’t write the Markdown file: %w",
     "selectBundle": "Select a macOS app (.app)",
     "shortcutInUse": "This shortcut is already used by another action",
     "shortcutMissingKey": "The shortcut is missing a key",
@@ -228,7 +232,8 @@
     "writeDataFile": "Couldn’t write the data file %s: %w",
     "invalidHistoryCount": "Unrecognized history item count %q",
     "invalidHistoryStorage": "Unrecognized history storage limit %q",
-    "invalidCaptureSize": "Capture size limits must be between 0 MB (unlimited) and 1 GB"
+    "invalidCaptureSize": "Capture size limits must be between 0 MB (unlimited) and 1 GB",
+    "invalidImagePreview": "Image height must be between 80 and 480 px in steps of 10"
   },
   "file": {
     "folder": "Folder",
@@ -271,6 +276,7 @@
     "reveal": "Show in Finder",
     "revealWindows": "Show in File Explorer",
     "saveImage": "Save Image…",
+    "saveMarkdown": "Save as Markdown…",
     "sendEmail": "Compose Email",
     "unfavorite": "Remove from Favorites",
     "ungrouped": "Ungrouped",
@@ -313,6 +319,7 @@
     "info": "Info",
     "loading": "Working…",
     "loadingHelp": "This message will update when the task finishes.",
+    "markdownSaveFailed": "Couldn’t save as Markdown",
     "noteSaveFailed": "Couldn’t save note",
     "noteSaved": "Note saved",
     "openFailed": "Couldn’t open item",
@@ -413,6 +420,16 @@
   },
   "preview": {
     "imageLabel": "Clipboard image preview",
+    "quickLook": {
+      "actualSize": "1:1",
+      "actualSizeHint": "Show actual size",
+      "close": "Close preview",
+      "failed": "Couldn’t load the image.",
+      "fit": "Fit",
+      "fitHint": "Fit to screen",
+      "open": "View original size",
+      "retry": "Try Again"
+    },
     "titleFiles": "File Preview",
     "titleImage": "Image Preview",
     "titleText": "Text Preview"
@@ -433,10 +450,11 @@
     },
     "apps": {
       "intro": "Click the button next to an app to choose its rules. Clear all selections to allow everything. Capture is off by default for Passwords and Keychain Access.",
-      "introWindows": "Click the rule button next to an app to combine rules. Clear all selections to allow everything.",
+      "introWindows": "Click the rule button next to an app to combine rules. Clear all selections to allow everything. “Disable Panel Shortcut” only stops the panel from opening while the app is in front. “Disable All Shortcuts” makes EcoPaste ignore all of its global shortcuts there; the tray icon still works.",
       "mode": {
         "allowed": "Unrestricted",
         "blockCapture": "Don’t Capture",
+        "blockShortcuts": "Disable All Shortcuts",
         "blockWake": "Disable Panel Shortcut",
         "copyPlain": "Copy as Plain Text",
         "pastePlain": "Paste as Plain Text",
@@ -449,6 +467,7 @@
       "ruleCaptureConflict": "Turn off “Don’t Capture” to set the copy format and sensitive content rules.",
       "ruleHelp": {
         "blockCapture": "Don’t save anything copied from this app.",
+        "blockShortcuts": "EcoPaste ignores all of its global shortcuts while this app is in front. The tray icon still works.",
         "blockWake": "The panel shortcut is disabled while this app is in front.",
         "copyPlain": "Rich text copied from this app is saved as plain text.",
         "pastePlain": "Remove formatting when pasting rich text into this app from the panel.",
@@ -502,6 +521,19 @@
       "compact": "Compact",
       "standard": "Standard",
       "comfortable": "Comfortable"
+    },
+    "imagePreview": {
+      "title": "Image Previews",
+      "hint": "Sets how tall image cards can be. Follow Density keeps the small thumbnails. The other sizes fill the row, crop long screenshots from the top, and limit pinned images to 96 px.",
+      "size": "Image Size",
+      "density": "Follow Density",
+      "small": "Small (120 px)",
+      "medium": "Medium (180 px)",
+      "large": "Large (280 px)",
+      "custom": "Custom",
+      "height": "Custom Height (px)",
+      "heightIncrease": "Increase image height",
+      "heightDecrease": "Decrease image height"
     },
     "general": {
       "appearanceGroup": "Appearance",
@@ -586,9 +618,13 @@
       "idle": "Click to Record",
       "openClipboard": "Open Clipboard",
       "openPreference": "Open Settings",
+      "saveMarkdown": "Save Clipboard as Markdown",
+      "saveMarkdownHint": "Save the text currently on the clipboard as a .md file. You choose the location each time.",
       "recording": "Press Shortcut",
       "rule": "Include Command, Option, or Control in the shortcut. F1–F12 can be used alone.",
-      "ruleWindows": "Include Ctrl, Alt, or Win in the shortcut. F1–F12 can be used alone."
+      "ruleWindows": "Include Ctrl, Alt, or Win in the shortcut. F1–F12 can be used alone.",
+      "winV": "Open with Win+V",
+      "winVHelp": "Press Win+V to open or close the panel instead of the Windows clipboard history. Turn off any other Win+V remap first, such as one in PowerToys."
     },
     "sort": {
       "created": "Date Created",
