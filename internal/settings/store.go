@@ -99,6 +99,13 @@ func (s *Store) Snapshot() Settings {
 // validates the result and persists it. Objects merge recursively;
 // arrays and scalars replace the previous value.
 func (s *Store) Update(patch map[string]any) (Settings, error) {
+	return s.UpdateWithShortcuts(patch, nil)
+}
+
+// UpdateWithShortcuts lets a platform reconcile bindings after a partial
+// settings merge and before validation. The callback runs under the store
+// lock and must not call back into the store or register hotkeys.
+func (s *Store) UpdateWithShortcuts(patch map[string]any, reconcile func(current Shortcuts, next *Shortcuts)) (Settings, error) {
 	if patch == nil {
 		return Settings{}, errors.New("settings patch must be a JSON object")
 	}
@@ -108,6 +115,9 @@ func (s *Store) Update(patch map[string]any) (Settings, error) {
 	merged, err := merge(s.current, patch)
 	if err != nil {
 		return Settings{}, err
+	}
+	if reconcile != nil {
+		reconcile(s.current.Shortcuts, &merged.Shortcuts)
 	}
 	if err := validate(merged); err != nil {
 		return Settings{}, err
@@ -377,6 +387,12 @@ func validateOneOf[T comparable](field string, value T, allowed ...T) error {
 		return nil
 	}
 	return fmt.Errorf("%s is invalid: %v", field, value)
+}
+
+// MarkdownConflicts uses the same comparison as global shortcut validation.
+func (s Shortcuts) MarkdownConflicts() bool {
+	key := normalizeShortcut(s.SaveMarkdown)
+	return key != "" && (key == normalizeShortcut(s.OpenClipboard) || key == normalizeShortcut(s.OpenPreference))
 }
 
 func normalizeShortcut(value string) string {

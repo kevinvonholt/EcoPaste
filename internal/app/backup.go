@@ -183,9 +183,19 @@ func runBackupOverwrite(app *core.Scope, runtime *clipboardRuntime, path, passwo
 type backupMergeOutcome struct {
 	result       backup.MergeResult
 	next         settings.Settings
+	shortcuts    shortcutChange
 	settingsErr  error
 	hotKeysErr   error
 	autostartErr error
+}
+
+// Keep the usual best-effort reload for imports, except when registration
+// needs to confirm that a visible shortcut can displace a hidden binding.
+func (o backupMergeOutcome) reloadShortcuts(store *settings.Store, reload func() error) error {
+	if !o.shortcuts.displacedMarkdown {
+		return reload()
+	}
+	return o.shortcuts.registerOrRestore(store, reload)
 }
 
 func (r *clipboardRuntime) mergeBackup(ctx context.Context, path, password string, store *settings.Store) (backupMergeOutcome, error) {
@@ -206,7 +216,7 @@ func (r *clipboardRuntime) mergeBackup(ctx context.Context, path, password strin
 		return outcome, nil
 	}
 	previous := store.Snapshot().Clipboard.Sounds
-	outcome.next, outcome.settingsErr = store.Update(result.Settings)
+	outcome.next, outcome.settingsErr = store.UpdateWithShortcuts(result.Settings, outcome.shortcuts.reconcile)
 	if outcome.settingsErr != nil {
 		slog.Error("apply imported settings", "module", "app.backup", "error", outcome.settingsErr)
 		return outcome, nil
@@ -237,7 +247,7 @@ func runBackupMerge(app *core.Scope, runtime *clipboardRuntime, path, password s
 					outcome.autostartErr = autostart.syncStored(ctx, store)
 				}
 				if reloadHotkeys != nil {
-					outcome.hotKeysErr = reloadHotkeys()
+					outcome.hotKeysErr = outcome.reloadShortcuts(store, reloadHotkeys)
 				}
 			}
 			slog.Info("merged backup", "module", "app.backup", "items", result.Items, "skipped", result.Skipped,

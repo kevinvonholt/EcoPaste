@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -112,6 +114,77 @@ func TestBackupOverwriteAppliesInProcess(t *testing.T) {
 	}
 	if got := store.Snapshot().Appearance.Theme; got != "dark" {
 		t.Errorf("theme after overwrite = %q, want dark", got)
+	}
+}
+
+func TestBackupMergeResolvesHiddenMarkdownShortcut(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	source, err := database.Open(filepath.Join(root, "source.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	target, err := database.Open(filepath.Join(root, "target.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer target.Close()
+	rt := &clipboardRuntime{ctx: ctx, db: target, paths: &storage.Paths{Resources: filepath.Join(root, "resources")}}
+	for _, tc := range []struct {
+		name, shortcuts, panel, markdown string
+	}{
+		{"local Markdown", `{"openClipboard":"Control+Alt+M"}`, "Control+Alt+M", ""},
+		{"incoming Markdown", `{"saveMarkdown":"alt + X"}`, "Alt+C", ""},
+		{"distinct", `{"openClipboard":"Alt+V"}`, "Alt+V", "Control + Alt + M"},
+		{"replacement", `{"openClipboard":"Control+Alt+M","saveMarkdown":"Alt+V"}`, "Control+Alt+M", "Alt+V"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := markdownShortcutStore(t)
+			before := store.Snapshot().Shortcuts
+			dir := t.TempDir()
+			path := filepath.Join(dir, settings.FileName)
+			data := `{"appearance":{"theme":"dark"},"shortcuts":` + tc.shortcuts + `}`
+			if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			archive := filepath.Join(dir, "merge.ecopastebak")
+			if _, err := backup.Export(ctx, backup.Source{
+				Database: source, Settings: path, AppVersion: "2.1.0",
+			}, archive, backup.ExportOptions{Mode: backup.ModePlain}); err != nil {
+				t.Fatal(err)
+			}
+			outcome, err := rt.mergeBackup(ctx, archive, "", store)
+			if err != nil || outcome.settingsErr != nil {
+				t.Fatalf("merge: %v, settings: %v", err, outcome.settingsErr)
+			}
+			if err := store.Reload(); err != nil {
+				t.Fatal(err)
+			}
+			got := store.Snapshot()
+			want := settings.Shortcuts{OpenClipboard: tc.panel, OpenPreference: "Alt+X", SaveMarkdown: tc.markdown, WinV: true}
+			if got.Shortcuts != want || got.Appearance.Theme != settings.ThemeDark {
+				t.Fatalf("merged shortcuts %+v, theme %q", got.Shortcuts, got.Appearance.Theme)
+			}
+
+			taken := errors.New("registration failed")
+			attempts := 0
+			err = outcome.reloadShortcuts(store, func() error {
+				attempts++
+				if attempts == 1 {
+					return taken
+				}
+				return nil
+			})
+			wantAttempts := 1
+			if tc.markdown == "" {
+				want, wantAttempts = before, 2
+			}
+			got = store.Snapshot()
+			if !errors.Is(err, taken) || attempts != wantAttempts || got.Shortcuts != want || got.Appearance.Theme != settings.ThemeDark {
+				t.Fatalf("after failed reload: %v, attempts %d, shortcuts %+v, theme %q", err, attempts, got.Shortcuts, got.Appearance.Theme)
+			}
+		})
 	}
 }
 
