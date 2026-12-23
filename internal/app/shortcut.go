@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -143,8 +144,11 @@ func (c shortcutChange) rollback(store *settings.Store, key string, err error, r
 		}
 		return err
 	}
+	if errors.Is(rollbackErr, context.DeadlineExceeded) {
+		return fmt.Errorf("%w\n%s", err, i18n.T(i18n.ShortcutRetryTimeout))
+	}
 	if rollbackErr != nil {
-		return fmt.Errorf(i18n.T(i18n.ShortcutRestoreRegister), err, rollbackErr)
+		return fmt.Errorf("%w\n%s%v", err, i18n.T(i18n.BackupShortcutFailed), rollbackErr)
 	}
 	return err
 }

@@ -110,6 +110,7 @@ const (
 	BackupOverwrittenBody    = Key("backup.overwritten.body")
 	BackupShortcutFailed     = Key("backup.shortcutFailed")
 	BackupAutostartFailed    = Key("backup.autostartFailed")
+	BackupAutostartWarning   = Key("backup.autostartWarning")
 	BackupMergeSummary       = Key("backup.mergeSummary")
 
 	OpenDataDirFailed = Key("openDataDir.failed")
@@ -542,6 +543,7 @@ const (
 	ShortcutRestore         = Key("error.shortcutRestore")
 	ShortcutRestoreRegister = Key("error.shortcutRestoreRegister")
 	ShortcutRestoreShort    = Key("error.shortcutRestoreShort")
+	ShortcutRetryTimeout    = Key("error.shortcutRetryTimeout")
 
 	AutostartEnableFailed = Key("error.autostartNotEnabled")
 	AutostartNotDisabled  = Key("error.autostartNotDisabled")

@@ -1,6 +1,7 @@
 {
   "backup": {
     "autostartFailed": "登录时启动设置未生效：",
+    "autostartWarning": "登录时启动设置未生效",
     "exportFailed": "导出备份失败",
     "exportPanel": "导出备份",
     "exported": {
@@ -221,6 +222,7 @@
     "shortcutRestore": "%w；无法恢复原快捷键：%v",
     "shortcutRestoreRegister": "%w；无法重新注册原快捷键：%v",
     "shortcutRestoreShort": "无法恢复快捷键 %s。",
+    "shortcutRetryTimeout": "快捷键检查超时。",
     "shortcutSave": "无法保存快捷键：%w",
     "shortcutUnassigned": "“%s”未设置快捷键。",
     "shortcutUnsupportedKey": "不支持按键 %q",

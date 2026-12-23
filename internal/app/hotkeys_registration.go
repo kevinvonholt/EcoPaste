@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/ayangweb/EcoPaste/internal/i18n"
+	"github.com/ayangweb/EcoPaste/internal/native/macos"
 	"github.com/ayangweb/EcoPaste/internal/shortcut"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
@@ -117,7 +118,7 @@ func (e *hotKeyRegistrationError) warning(previous *hotKeyRegistrationError, res
 		}
 		message := failure.message
 		if id == restored {
-			message = i18n.Tf(i18n.ShortcutRestoreShort, failure.combo)
+			message = i18n.Tf(i18n.ShortcutRestoreShort, macos.ShortcutNoticeLabel(failure.combo))
 		}
 		messages = append(messages, message)
 	}
@@ -151,7 +152,11 @@ func hotKeyResult(bindings []hotKeyBinding, changed string) (error, bool) {
 		if result == nil {
 			result = &hotKeyRegistrationError{failed: make(map[string]hotKeyFailure)}
 		}
-		result.failed[binding.id] = hotKeyFailure{combo: binding.key, message: i18n.Tf(reason, binding.key)}
+		label := binding.key
+		if changed == "" {
+			label = macos.ShortcutNoticeLabel(binding.key)
+		}
+		result.failed[binding.id] = hotKeyFailure{combo: binding.key, message: i18n.Tf(reason, label)}
 	}
 	if result == nil {
 		return nil, pending

@@ -19,6 +19,21 @@ func TestFormatShortcutGlyphs(t *testing.T) {
 	}
 }
 
+func TestShortcutNoticeLabel(t *testing.T) {
+	for input, want := range map[string]string{
+		"Control+Alt+Shift+Command+V":           "⌃⌥⇧⌘V",
+		"Control+Alt+Shift+Command+ArrowLeft":   "⌃⌥⇧⌘←",
+		"control + ALT + Shift + Command + F12": "⌃⌥⇧⌘F12",
+		"Alt+Space":                             "⌥Space",
+		"Win+V":                                 "Win+V",
+		"Command+UnknownKey":                    "Command+UnknownKey",
+	} {
+		if got := ShortcutNoticeLabel(input); got != want {
+			t.Errorf("ShortcutNoticeLabel(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
 func TestShortcutRecordingDisplayShowsModifiersBeforeKey(t *testing.T) {
 	var recording shortcutRecording
 	recording.updateModifiers([]string{"command"})

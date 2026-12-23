@@ -90,6 +90,21 @@ func formatShortcutGlyphs(value string) string {
 	return text + " " + key
 }
 
+// ShortcutNoticeLabel keeps a combination together in the narrow notice
+// body. Leave unfamiliar imported bindings intact so no key is lost.
+func ShortcutNoticeLabel(value string) string {
+	parts := strings.Split(value, "+")
+	for _, modifier := range parts[:len(parts)-1] {
+		if !shortcut.IsModifier(strings.TrimSpace(modifier)) {
+			return value
+		}
+	}
+	if !shortcut.IsSupportedKey(strings.ToLower(strings.TrimSpace(parts[len(parts)-1]))) {
+		return value
+	}
+	return strings.ReplaceAll(formatShortcutGlyphs(value), " ", "")
+}
+
 // shortcutRecording is one capture in progress. The key sequence and stored
 // form live in shortcut.Recording; this wrapper adds the macOS glyph display.
 type shortcutRecording struct {

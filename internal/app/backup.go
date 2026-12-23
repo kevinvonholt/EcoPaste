@@ -204,12 +204,20 @@ func (o backupMergeOutcome) reloadShortcuts(store *settings.Store, reload func()
 	return o.shortcuts.rollback(store, key, err, reload)
 }
 
-// The Mac notice shows three lines. Put the affected shortcuts before the
-// merge counts, which are also available in the full notice tooltip.
+// A shortcut warning can fill all three body lines. Use the second title
+// line for a simultaneous login failure and keep its details in the tooltip.
+func (o backupMergeOutcome) title() string {
+	title := i18n.T(i18n.BackupMergedDoneTitle)
+	if o.autostartErr != nil && o.hotKeysErr != nil {
+		title += "\n" + i18n.T(i18n.BackupAutostartWarning)
+	}
+	return title
+}
+
 func (o backupMergeOutcome) message() string {
 	summary := mergeSummary(o.result)
 	if o.autostartErr != nil {
-		summary += "\n" + i18n.T(i18n.BackupAutostartFailed) + o.autostartErr.Error()
+		summary = i18n.T(i18n.BackupAutostartFailed) + o.autostartErr.Error() + "\n" + summary
 	}
 	if o.hotKeysErr == nil {
 		return summary
@@ -291,7 +299,7 @@ func runBackupMerge(app *core.Scope, runtime *clipboardRuntime, path, password s
 				if outcome.autostartErr != nil || outcome.hotKeysErr != nil {
 					kind = macos.NoticeWarning
 				}
-				notice.Update(macos.Notice{Kind: kind, Title: i18n.T(i18n.BackupMergedDoneTitle), Message: outcome.message()})
+				notice.Update(macos.Notice{Kind: kind, Title: outcome.title(), Message: outcome.message()})
 			}
 			if runtime.apps != nil {
 				runtime.apps.signalChanged()

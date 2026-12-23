@@ -1,6 +1,7 @@
 {
   "backup": {
     "autostartFailed": "Couldn’t apply the login item setting: ",
+    "autostartWarning": "Couldn’t update Open at Login",
     "exportFailed": "Couldn’t export backup",
     "exportPanel": "Export Backup",
     "exported": {
@@ -221,6 +222,7 @@
     "shortcutRestore": "%w; couldn’t restore the previous shortcut: %v",
     "shortcutRestoreRegister": "%w; couldn’t register the previous shortcut: %v",
     "shortcutRestoreShort": "Couldn’t restore %s.",
+    "shortcutRetryTimeout": "Shortcut check timed out.",
     "shortcutSave": "Couldn’t save the shortcut: %w",
     "shortcutUnassigned": "%s has no shortcut.",
     "shortcutUnsupportedKey": "Unsupported shortcut key %q",
