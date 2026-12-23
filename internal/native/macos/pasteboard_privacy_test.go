@@ -4,12 +4,47 @@ package macos
 
 import (
 	"reflect"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ebitengine/purego/objc"
 )
 
 const protectedCanary = "synthetic protected canary"
+
+var (
+	lazyProviderOnce     sync.Once
+	lazyProviderClass    objc.Class
+	lazyProviderErr      error
+	lazyProviderRequests atomic.Int32
+)
+
+// newLazyProvider returns an owner that supplies text only when asked and
+// counts each request. The Objective-C runtime accepts a class name once per
+// process, so repeated runs share the class.
+func newLazyProvider(t *testing.T) objc.ID {
+	t.Helper()
+	lazyProviderOnce.Do(func() {
+		var protocols []*objc.Protocol
+		if protocol := objc.GetProtocol("NSPasteboardItemDataProvider"); protocol != nil {
+			protocols = append(protocols, protocol)
+		}
+		lazyProviderClass, lazyProviderErr = objc.RegisterClass("EcoPasteLazyPasteboardProvider", class("NSObject"),
+			protocols, nil, []objc.MethodDef{{
+				Cmd: sel("pasteboard:item:provideDataForType:"),
+				Fn: func(_ objc.ID, _ objc.SEL, _, item, kind objc.ID) {
+					lazyProviderRequests.Add(1)
+					item.Send(sel("setString:forType:"), nsString(protectedCanary), kind)
+				},
+			}})
+	})
+	if lazyProviderErr != nil {
+		t.Fatal(lazyProviderErr)
+	}
+	lazyProviderRequests.Store(0)
+	return objc.ID(lazyProviderClass).Send(sel("new"))
+}
 
 func typedPasteboardItem(types map[string][]byte) objc.ID {
 	item := objc.ID(class("NSPasteboardItem")).Send(sel("new")).Send(sel("autorelease"))
@@ -83,23 +118,7 @@ func TestPrivateTypesKeepCopiesOutOfHistory(t *testing.T) {
 // TestPrivateCopyIsNeverRequested uses a lazy provider, which AppKit only calls
 // when someone asks for the data.
 func TestPrivateCopyIsNeverRequested(t *testing.T) {
-	requests := 0
-	var protocols []*objc.Protocol
-	if protocol := objc.GetProtocol("NSPasteboardItemDataProvider"); protocol != nil {
-		protocols = append(protocols, protocol)
-	}
-	provider, err := objc.RegisterClass("EcoPasteLazyPasteboardProvider", class("NSObject"),
-		protocols, nil, []objc.MethodDef{{
-			Cmd: sel("pasteboard:item:provideDataForType:"),
-			Fn: func(_ objc.ID, _ objc.SEL, _, item, kind objc.ID) {
-				requests++
-				item.Send(sel("setString:forType:"), nsString(protectedCanary), kind)
-			},
-		}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner := objc.ID(provider).Send(sel("new"))
+	owner := newLazyProvider(t)
 	defer owner.Send(sel("release"))
 	lazy := func(extra map[string][]byte) objc.ID {
 		item := typedPasteboardItem(extra)
@@ -112,11 +131,11 @@ func TestPrivateCopyIsNeverRequested(t *testing.T) {
 	}
 	withPrivatePasteboard(t, func(board objc.ID, _ func()) {
 		writeItems(t, board, lazy(map[string][]byte{privateTypes[0]: nil}))
-		if got := readPrivate(t); !got.Excluded || requests != 0 {
+		if got, requests := readPrivate(t), lazyProviderRequests.Load(); !got.Excluded || requests != 0 {
 			t.Errorf("private copy = %+v after %d requests, want none", got, requests)
 		}
 		writeItems(t, board, lazy(nil))
-		if got := readPrivate(t); got.Text != protectedCanary || requests == 0 {
+		if got, requests := readPrivate(t), lazyProviderRequests.Load(); got.Text != protectedCanary || requests == 0 {
 			t.Errorf("ordinary lazy copy = %+v after %d requests", got, requests)
 		}
 	})
