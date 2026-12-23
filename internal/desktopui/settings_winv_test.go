@@ -105,7 +105,9 @@ func TestSettingsAppRulesOfferShortcutExclusion(t *testing.T) {
 	app.Press("id:settings-tab-clipboard")
 	app.WaitFor("id:settings-app-rules-0", 2*time.Second)
 	app.Press("id:settings-app-rules-0")
-	// Not capturing from the app leaves its shortcut rule available.
+	// Not capturing from the app leaves its shortcut rule available, while a
+	// rule about what to capture has nothing left to decide.
+	waitRuleCheckbox(t, app, "settings-app-rule-0-skipPasswords", false, true)
 	waitRuleCheckbox(t, app, "settings-app-rule-0-blockShortcuts", false, false)
 	app.Press("id:settings-app-rule-0-blockShortcuts")
 	waitRuleCheckbox(t, app, "settings-app-rule-0-blockShortcuts", true, false)

@@ -117,6 +117,10 @@ func (s *Service) buildItemWithFiles(payload Payload, source SourceApp, cfg sett
 	if !collectSecrets && ContainsSecret(plain) {
 		return nil, nil, nil
 	}
+	// A copied file is not a password, whatever its name looks like.
+	if mode.Has(sourceapp.ModeSkipPasswords) && len(payload.Files) == 0 && LooksLikePassword(plain) {
+		return nil, nil, nil
+	}
 	policy := s.capturePolicy(cfg)
 	if len(payload.Files) > 0 {
 		files := inspectFiles(payload.Files)

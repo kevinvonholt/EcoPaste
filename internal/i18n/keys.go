@@ -362,6 +362,8 @@ const (
 
 	SettingsAppModeBlockShortcuts     = Key("settings.apps.mode.blockShortcuts")
 	SettingsAppRuleBlockShortcutsHelp = Key("settings.apps.ruleHelp.blockShortcuts")
+	SettingsAppModeSkipPasswords      = Key("settings.apps.mode.skipPasswords")
+	SettingsAppRuleSkipPasswordsHelp  = Key("settings.apps.ruleHelp.skipPasswords")
 
 	SettingsInfoA11y            = Key("settings.info.a11y")
 	SettingsOpenClipboard       = Key("settings.shortcuts.openClipboard")

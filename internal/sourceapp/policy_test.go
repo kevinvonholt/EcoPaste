@@ -87,7 +87,7 @@ func TestPolicyKeepsAllowedUserRecord(t *testing.T) {
 func TestModeCombinations(t *testing.T) {
 	valid := 0
 	for mode := Mode(0); mode <= allModeFlags; mode++ {
-		conflict := mode.Has(ModeBlockCapture) && (mode.Has(ModeCopyPlain) || mode.Has(ModeSkipSensitive))
+		conflict := mode.Has(ModeBlockCapture) && mode&(ModeCopyPlain|ModeSkipSensitive|ModeSkipPasswords) != 0
 		parsed, ok := ParseMode(mode.String())
 		if IsMode(mode) == conflict || ok == conflict || ok && parsed != mode {
 			t.Errorf("mode %05b: conflict=%v parsed=%05b ok=%v", mode, conflict, parsed, ok)
@@ -105,15 +105,15 @@ func TestModeCombinations(t *testing.T) {
 			}
 		}
 	}
-	if valid != 40 {
-		t.Errorf("valid selections = %d, want 40", valid)
+	if valid != 72 {
+		t.Errorf("valid selections = %d, want 72", valid)
 	}
 	for _, value := range []string{"", "silent", "blockCapture+", "+blockWake", "allowed+blockWake", "copyPlain+copyPlain", "pastePlain+copyPlain", "blockCapture+blockWake"} {
 		if _, ok := ParseMode(value); ok {
 			t.Errorf("ParseMode(%q) accepted an invalid value", value)
 		}
 	}
-	for _, mode := range []Mode{1 << 6, 1 << 7, ModeBlockCapture | 1<<7} {
+	for _, mode := range []Mode{1 << 7, ModeBlockCapture | 1<<7} {
 		if IsMode(mode) {
 			t.Errorf("IsMode(%08b) = true", mode)
 		}
@@ -122,12 +122,12 @@ func TestModeCombinations(t *testing.T) {
 
 func TestModeBlockCaptureHasPriority(t *testing.T) {
 	independent := ModeBlockWake | ModePastePlain | ModeBlockShortcuts
-	mode := independent | ModeCopyPlain | ModeSkipSensitive
+	mode := independent | ModeCopyPlain | ModeSkipSensitive | ModeSkipPasswords
 	blocked := mode.WithRule(ModeBlockCapture, true)
 	if blocked != independent|ModeBlockCapture {
 		t.Fatalf("blocked mode = %v", blocked)
 	}
-	for _, rule := range []Mode{ModeCopyPlain, ModeSkipSensitive} {
+	for _, rule := range []Mode{ModeCopyPlain, ModeSkipSensitive, ModeSkipPasswords} {
 		if !blocked.DisabledRules().Has(rule) || blocked.WithRule(rule, true) != blocked {
 			t.Errorf("rule %v could override blocked capture", rule)
 		}

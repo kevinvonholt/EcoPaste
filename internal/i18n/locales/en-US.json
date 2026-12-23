@@ -456,7 +456,7 @@
     },
     "apps": {
       "intro": "Click the button next to an app to choose its rules. Clear all selections to allow everything. Capture is off by default for Passwords and Keychain Access.",
-      "introWindows": "Click the rule button next to an app to combine rules. Clear all selections to allow everything. “Disable Panel Shortcut” only stops the panel from opening while the app is in front. “Disable All Shortcuts” makes EcoPaste ignore all of its global shortcuts there; the tray icon still works.",
+      "introWindows": "Click the rule button next to an app to combine rules. Clear all selections to allow everything. “Disable Panel Shortcut” only stops the panel from opening while the app is in front. “Disable All Shortcuts” makes EcoPaste ignore all of its global shortcuts there; the tray icon still works. “Skip Password-Like Text” leaves out single strings that look like a password. It is a guess: it can miss some passwords and also skip random IDs or keys.",
       "mode": {
         "allowed": "Unrestricted",
         "blockCapture": "Don’t Capture",
@@ -464,19 +464,21 @@
         "blockWake": "Disable Panel Shortcut",
         "copyPlain": "Copy as Plain Text",
         "pastePlain": "Paste as Plain Text",
+        "skipPasswords": "Skip Password-Like Text",
         "skipSensitive": "Skip Sensitive Content"
       },
       "modeA11y": "Clipboard rules for %s",
       "ruleCount": "%d rules",
       "rulePopoverHelp": "Copy rules control how items are saved. Paste rules control how items are pasted into this app from the panel.",
       "ruleGlobalSkip": "Global settings already skip sensitive content. Check this rule to keep doing so if those settings change.",
-      "ruleCaptureConflict": "Turn off “Don’t Capture” to set the copy format and sensitive content rules.",
+      "ruleCaptureConflict": "Turn off “Don’t Capture” to set the copy format and skip rules.",
       "ruleHelp": {
         "blockCapture": "Don’t save anything copied from this app.",
         "blockShortcuts": "EcoPaste ignores all of its global shortcuts while this app is in front. The tray icon still works.",
         "blockWake": "The panel shortcut is disabled while this app is in front.",
         "copyPlain": "Rich text copied from this app is saved as plain text.",
         "pastePlain": "Remove formatting when pasting rich text into this app from the panel.",
+        "skipPasswords": "Skip single strings from this app that look like a password. Random IDs and keys can match too.",
         "skipSensitive": "Skip sensitive content from this app even if global settings allow it."
       },
       "section": "Source Apps"

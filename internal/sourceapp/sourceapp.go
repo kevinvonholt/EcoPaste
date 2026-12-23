@@ -36,6 +36,10 @@ const (
 	// is frontmost, including closing a visible panel. ModeBlockWake is the
 	// narrower rule that only keeps a hidden panel closed.
 	ModeBlockShortcuts Mode = 1 << 5
+	// ModeSkipPasswords keeps text shaped like a single password out of
+	// history. It is a guess for sources that do not mark private copies, so
+	// it stays off unless the user picks it for an application.
+	ModeSkipPasswords Mode = 1 << 6
 	// ModeBlockCaptureAndWake combines the two blocking restrictions.
 	ModeBlockCaptureAndWake Mode = ModeBlockCapture | ModeBlockWake
 )
@@ -51,10 +55,11 @@ var modeFlags = [...]struct {
 	{ModePastePlain, "pastePlain"},
 	{ModeSkipSensitive, "skipSensitive"},
 	{ModeBlockShortcuts, "blockShortcuts"},
+	{ModeSkipPasswords, "skipPasswords"},
 }
 
 // allModeFlags is the mask of every known bit.
-const allModeFlags = ModeBlockCapture | ModeBlockWake | ModeCopyPlain | ModePastePlain | ModeSkipSensitive | ModeBlockShortcuts
+const allModeFlags = ModeBlockCapture | ModeBlockWake | ModeCopyPlain | ModePastePlain | ModeSkipSensitive | ModeBlockShortcuts | ModeSkipPasswords
 
 // modeNameSeparator joins combined flags in their stored text form.
 const modeNameSeparator = "+"
@@ -68,7 +73,7 @@ func (m Mode) Has(flag Mode) bool {
 // is disabled. Pasting into the app and opening the panel remain independent.
 func (m Mode) DisabledRules() Mode {
 	if m.Has(ModeBlockCapture) {
-		return ModeCopyPlain | ModeSkipSensitive
+		return ModeCopyPlain | ModeSkipSensitive | ModeSkipPasswords
 	}
 	return ModeAllowed
 }
