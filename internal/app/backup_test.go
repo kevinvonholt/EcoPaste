@@ -167,10 +167,10 @@ func TestBackupMergeResolvesHiddenMarkdownShortcut(t *testing.T) {
 				t.Fatalf("merged shortcuts %+v, theme %q", got.Shortcuts, got.Appearance.Theme)
 			}
 
-			taken := &hotKeyRegistrationError{
-				error:  errors.New("registration failed"),
-				failed: map[string]bool{"openClipboard": true, "openPreference": true},
-			}
+			taken := &hotKeyRegistrationError{failed: map[string]hotKeyFailure{
+				"openClipboard":  {combo: tc.panel, message: "panel failed"},
+				"openPreference": {combo: "Alt+X", message: "settings failed"},
+			}}
 			attempts := 0
 			err = outcome.reloadShortcuts(store, func() error {
 				attempts++

@@ -50,17 +50,19 @@ func newHotKeySet(app *core.Scope, store *settings.Store) *hotKeySet {
 	return keys
 }
 
-func (k *hotKeySet) applyStored() {
-	k.openClipboard, k.openPreference = panelHotKey, "alt+x"
+// Keep the original spelling for warnings alongside the normalized tray keys.
+func (k *hotKeySet) applyStored() settings.Shortcuts {
+	keys := settings.Shortcuts{OpenClipboard: panelHotKey, OpenPreference: "alt+x"}
 	if k.store != nil {
-		snapshot := k.store.Snapshot()
 		// An empty setting disables the binding rather than restoring a default.
-		k.openClipboard = strings.ToLower(snapshot.Shortcuts.OpenClipboard)
-		k.openPreference = strings.ToLower(snapshot.Shortcuts.OpenPreference)
+		keys = k.store.Snapshot().Shortcuts
 	}
 	if custom := os.Getenv("ECOPASTE_HOTKEY"); custom != "" {
-		k.openClipboard = strings.ToLower(custom)
+		keys.OpenClipboard = custom
 	}
+	k.openClipboard = strings.ToLower(keys.OpenClipboard)
+	k.openPreference = strings.ToLower(keys.OpenPreference)
+	return keys
 }
 
 // reload waits on a worker; graph callers use reloadAsync so platform replies

@@ -99,7 +99,7 @@ func (c *shortcutChange) reconcile(before settings.Shortcuts, next *settings.Sho
 // registration waits on the main thread, so compare and restore atomically.
 func (c shortcutChange) rollback(store *settings.Store, key string, err error, reload func() error) error {
 	restored := false
-	_, rollbackErr := store.UpdateWithShortcuts(map[string]any{}, func(current settings.Shortcuts, next *settings.Shortcuts) {
+	saved, rollbackErr := store.UpdateWithShortcuts(map[string]any{}, func(current settings.Shortcuts, next *settings.Shortcuts) {
 		if current.Binding(key) != c.after.Binding(key) {
 			return
 		}
@@ -128,10 +128,22 @@ func (c shortcutChange) rollback(store *settings.Store, key string, err error, r
 	if !restored {
 		return err
 	}
-	if rollbackErr := reload(); rollbackErr != nil {
-		if failure, ok := errors.AsType[*hotKeyRegistrationError](rollbackErr); ok && !failure.failed[key] {
-			return err
+	rollbackErr = reload()
+	if c.after.Binding(key) != "" && saved.Shortcuts.Binding(key) == "" && store.Snapshot().Shortcuts.Binding(key) == "" {
+		action := i18n.SettingsOpenClipboard
+		if key == "openPreference" {
+			action = i18n.SettingsOpenPreference
 		}
+		err = fmt.Errorf("%w\n%s", err, i18n.Tf(i18n.ShortcutUnassigned, i18n.T(action)))
+	}
+	if retry, ok := errors.AsType[*hotKeyRegistrationError](rollbackErr); ok {
+		original, _ := errors.AsType[*hotKeyRegistrationError](err)
+		if message := retry.warning(original, key); message != "" {
+			return fmt.Errorf("%w\n%s", err, message)
+		}
+		return err
+	}
+	if rollbackErr != nil {
 		return fmt.Errorf(i18n.T(i18n.ShortcutRestoreRegister), err, rollbackErr)
 	}
 	return err

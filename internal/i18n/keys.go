@@ -528,7 +528,10 @@ const (
 	ErrorReadApp                  = Key("error.readApp")
 
 	ShortcutOccupied        = Key("error.shortcutOccupied")
+	ShortcutOccupiedShort   = Key("error.shortcutOccupiedShort")
 	ShortcutRegister        = Key("error.shortcutRegister")
+	ShortcutRegisterShort   = Key("error.shortcutRegisterShort")
+	ShortcutUnassigned      = Key("error.shortcutUnassigned")
 	ShortcutMissingKey      = Key("error.shortcutMissingKey")
 	ShortcutMissingModifier = Key("error.shortcutMissingModifier")
 	ShortcutUnsupportedKey  = Key("error.shortcutUnsupportedKey")
@@ -538,6 +541,7 @@ const (
 	ShortcutSave            = Key("error.shortcutSave")
 	ShortcutRestore         = Key("error.shortcutRestore")
 	ShortcutRestoreRegister = Key("error.shortcutRestoreRegister")
+	ShortcutRestoreShort    = Key("error.shortcutRestoreShort")
 
 	AutostartEnableFailed = Key("error.autostartNotEnabled")
 	AutostartNotDisabled  = Key("error.autostartNotDisabled")

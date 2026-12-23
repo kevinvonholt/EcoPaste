@@ -218,10 +218,9 @@ func TestMacMarkdownOnlyMergeDoesNotSupersedeNewerRegistration(t *testing.T) {
 	if _, err := store.UpdateWithShortcuts(patch, outcome.shortcuts.reconcile); err != nil {
 		t.Fatal(err)
 	}
-	superseded := &hotKeyRegistrationError{
-		error:  errors.New("superseded"),
-		failed: map[string]bool{"openClipboard": true},
-	}
+	superseded := &hotKeyRegistrationError{failed: map[string]hotKeyFailure{
+		"openClipboard": {combo: "Alt+C", message: "superseded"},
+	}}
 	attempts := 0
 	err := outcome.reloadShortcuts(store, func() error {
 		attempts++

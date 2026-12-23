@@ -195,10 +195,30 @@ func (o backupMergeOutcome) reloadShortcuts(store *settings.Store, reload func()
 	err := reload()
 	key := o.shortcuts.displacedBy
 	failure, ok := errors.AsType[*hotKeyRegistrationError](err)
-	if !ok || !failure.failed[key] {
+	if !ok {
+		return err
+	}
+	if _, failed := failure.failed[key]; !failed {
 		return err
 	}
 	return o.shortcuts.rollback(store, key, err, reload)
+}
+
+// The Mac notice shows three lines. Put the affected shortcuts before the
+// merge counts, which are also available in the full notice tooltip.
+func (o backupMergeOutcome) message() string {
+	summary := mergeSummary(o.result)
+	if o.autostartErr != nil {
+		summary += "\n" + i18n.T(i18n.BackupAutostartFailed) + o.autostartErr.Error()
+	}
+	if o.hotKeysErr == nil {
+		return summary
+	}
+	warning := o.hotKeysErr.Error()
+	if _, ok := errors.AsType[*hotKeyRegistrationError](o.hotKeysErr); !ok {
+		warning = i18n.T(i18n.BackupShortcutFailed) + warning
+	}
+	return warning + "\n" + summary
 }
 
 func (r *clipboardRuntime) mergeBackup(ctx context.Context, path, password string, store *settings.Store) (backupMergeOutcome, error) {
@@ -267,17 +287,11 @@ func runBackupMerge(app *core.Scope, runtime *clipboardRuntime, path, password s
 					Message: mergeSummary(outcome.result) + "\n" + i18n.T(i18n.BackupMergedSettingsNote)})
 			default:
 				app.Post(func() { applyAppearance(app, outcome.next.Appearance.Theme) })
-				summary := mergeSummary(outcome.result)
 				kind := macos.NoticeSuccess
-				if outcome.autostartErr != nil {
-					summary += "\n" + i18n.T(i18n.BackupAutostartFailed) + outcome.autostartErr.Error()
+				if outcome.autostartErr != nil || outcome.hotKeysErr != nil {
 					kind = macos.NoticeWarning
 				}
-				if outcome.hotKeysErr != nil {
-					summary += "\n" + i18n.T(i18n.BackupShortcutFailed) + outcome.hotKeysErr.Error()
-					kind = macos.NoticeWarning
-				}
-				notice.Update(macos.Notice{Kind: kind, Title: i18n.T(i18n.BackupMergedDoneTitle), Message: summary})
+				notice.Update(macos.Notice{Kind: kind, Title: i18n.T(i18n.BackupMergedDoneTitle), Message: outcome.message()})
 			}
 			if runtime.apps != nil {
 				runtime.apps.signalChanged()

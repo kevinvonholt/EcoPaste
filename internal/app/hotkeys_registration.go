@@ -2,7 +2,7 @@ package app
 
 import (
 	"context"
-	"fmt"
+	"strings"
 
 	"github.com/ayangweb/EcoPaste/internal/i18n"
 	"github.com/ayangweb/EcoPaste/internal/shortcut"
@@ -27,7 +27,7 @@ func (k *hotKeySet) register(request *hotKeyRequest) {
 	}
 	k.cancelPending(context.Canceled)
 	k.release()
-	k.applyStored()
+	keys := k.applyStored()
 	k.pending = request
 	var owner *core.Scope
 	k.app.Run(func() { owner = k.app.Child() })
@@ -38,8 +38,8 @@ func (k *hotKeySet) register(request *hotKeyRequest) {
 			id, key string
 			action  func()
 		}{
-			{"openClipboard", k.openClipboard, k.togglePanel},
-			{"openPreference", k.openPreference, k.openSettings},
+			{"openClipboard", keys.OpenClipboard, k.togglePanel},
+			{"openPreference", keys.OpenPreference, k.openSettings},
 		} {
 			if binding.key == "" || binding.action == nil {
 				continue
@@ -87,11 +87,41 @@ func (k *hotKeySet) registrationFinished(owner *core.Scope, request *hotKeyReque
 	request.done(err)
 }
 
-// Keep the first localized warning for display, but identify every failed
-// binding so a backup merge can distinguish independent registrations.
+// Keep each reason with its action so rollback can report a failed retry
+// without repeating the other action's warning.
 type hotKeyRegistrationError struct {
-	error
-	failed map[string]bool
+	failed map[string]hotKeyFailure
+}
+
+type hotKeyFailure struct {
+	combo, message string
+}
+
+func (e *hotKeyRegistrationError) Error() string {
+	return e.warning(nil, "")
+}
+
+// A full retry can fail on an unchanged binding again. Only add new
+// combinations, identifying the previous shortcut if its restore failed.
+func (e *hotKeyRegistrationError) warning(previous *hotKeyRegistrationError, restored string) string {
+	var messages []string
+	for _, id := range []string{"openClipboard", "openPreference"} {
+		failure, failed := e.failed[id]
+		if !failed {
+			continue
+		}
+		if previous != nil {
+			if first, ok := previous.failed[id]; ok && shortcut.Same(first.combo, failure.combo) {
+				continue
+			}
+		}
+		message := failure.message
+		if id == restored {
+			message = i18n.Tf(i18n.ShortcutRestoreShort, failure.combo)
+		}
+		messages = append(messages, message)
+	}
+	return strings.Join(messages, "\n")
 }
 
 func hotKeyResult(bindings []hotKeyBinding, changed string) (error, bool) {
@@ -103,19 +133,25 @@ func hotKeyResult(bindings []hotKeyBinding, changed string) (error, bool) {
 		if changed != "" && binding.id != changed {
 			continue
 		}
-		var err error
+		var reason i18n.Key
 		switch state {
 		case desktop.HotKeyTaken:
-			err = fmt.Errorf(i18n.T(i18n.ShortcutOccupied), binding.key)
+			reason = i18n.ShortcutOccupiedShort
+			if changed != "" {
+				reason = i18n.ShortcutOccupied
+			}
 		case desktop.HotKeyUnsupported:
-			err = fmt.Errorf(i18n.T(i18n.ShortcutRegister), binding.key)
+			reason = i18n.ShortcutRegisterShort
+			if changed != "" {
+				reason = i18n.ShortcutRegister
+			}
 		default:
 			continue
 		}
 		if result == nil {
-			result = &hotKeyRegistrationError{error: err, failed: make(map[string]bool)}
+			result = &hotKeyRegistrationError{failed: make(map[string]hotKeyFailure)}
 		}
-		result.failed[binding.id] = true
+		result.failed[binding.id] = hotKeyFailure{combo: binding.key, message: i18n.Tf(reason, binding.key)}
 	}
 	if result == nil {
 		return nil, pending
