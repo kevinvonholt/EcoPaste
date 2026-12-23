@@ -27,6 +27,10 @@ const historyCleanupInterval = 15 * time.Minute
 // tests replace it to verify paste-sound timing without sending input.
 var sendPaste = windows.SendPaste
 
+// readPasteboard is the native clipboard read; tests replace it to stay off
+// the real clipboard.
+var readPasteboard = windows.ReadPasteboard
+
 // windowsClipboardSource adapts Win32 clipboard snapshots to the shared
 // clipboard package.
 type windowsClipboardSource struct {
@@ -36,9 +40,14 @@ type windowsClipboardSource struct {
 func (windowsClipboardSource) ChangeCount() int { return windows.PasteboardChangeCount() }
 
 func (s windowsClipboardSource) Read() (clipboard.Payload, clipboard.SourceApp, error) {
-	reading, err := windows.ReadPasteboard()
+	reading, err := readPasteboard()
 	if err != nil {
 		return clipboard.Payload{}, clipboard.SourceApp{}, err
+	}
+	if reading.Excluded {
+		// Finding the source application also stores its icon, which would
+		// leave a trace of the copy.
+		return clipboard.Payload{}, clipboard.SourceApp{}, nil
 	}
 	id, name := windows.ForegroundApp()
 	var iconFile *string

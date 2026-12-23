@@ -8,6 +8,10 @@
 * Save text as Markdown, disable global actions for individual apps, or optionally assign Win+V to the clipboard panel.
 * Build a portable Windows copy with its own profile and startup identity using `task build-daily`.
 
+### 🐛 Bug Fixes
+
+* Leave out of history on Windows anything the source app marks as private, such as passwords copied from a password manager that sets this mark
+
 ### ⚠️ Upgrade Notice
 
 * Daily keeps its local login and Win+V settings during restore. Clear all “Disable All Shortcuts” app rules before exporting a backup for official 2.1.0.

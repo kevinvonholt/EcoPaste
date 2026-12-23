@@ -35,6 +35,7 @@ var (
 	registerFormatW    = user32.NewProc("RegisterClipboardFormatW")
 	enumClipboard      = user32.NewProc("EnumClipboardFormats")
 	getClipboardSerial = user32.NewProc("GetClipboardSequenceNumber")
+	formatAvailable    = user32.NewProc("IsClipboardFormatAvailable")
 
 	globalAlloc  = kernel32.NewProc("GlobalAlloc")
 	globalLock   = kernel32.NewProc("GlobalLock")
@@ -46,9 +47,9 @@ var (
 
 	multiByteToWideChar = kernel32.NewProc("MultiByteToWideChar")
 
-	htmlClipboardFormat = sync.OnceValue(func() uintptr { return clipboardFormat("HTML Format") })
-	rtfClipboardFormat  = sync.OnceValue(func() uintptr { return clipboardFormat("Rich Text Format") })
-	pngClipboardFormat  = sync.OnceValue(func() uintptr { return clipboardFormat("PNG") })
+	htmlClipboardFormat = sync.OnceValue(func() uintptr { return clipboardFormat(htmlFormatName) })
+	rtfClipboardFormat  = sync.OnceValue(func() uintptr { return clipboardFormat(rtfFormatName) })
+	pngClipboardFormat  = sync.OnceValue(func() uintptr { return clipboardFormat(pngFormatName) })
 )
 
 const (
@@ -58,17 +59,24 @@ const (
 	cfHDrop       = 15
 	cfDIBV5       = 17
 
+	htmlFormatName = "HTML Format"
+	rtfFormatName  = "Rich Text Format"
+	pngFormatName  = "PNG"
+
 	gmemMoveable = 0x0002
 	gmemZeroInit = 0x0040
 )
 
-// Reading is one clipboard snapshot copied into Go memory.
+// Reading is one clipboard snapshot copied into Go memory. Excluded means the
+// owning application asked history tools to skip the copy; nothing else is set
+// then, because its content was never requested.
 type Reading struct {
-	Text  string
-	HTML  string
-	RTF   string
-	PNG   []byte
-	Files []string
+	Text     string
+	HTML     string
+	RTF      string
+	PNG      []byte
+	Files    []string
+	Excluded bool
 }
 
 // WriteContent is the content to place on the clipboard.
@@ -109,56 +117,72 @@ func ReadPasteboard() (Reading, error) {
 	if err := open(); err != nil {
 		return Reading{}, err
 	}
-	var (
-		out                                               Reading
-		textRaw, ansiRaw, htmlRaw, rtfRaw, dibRaw, pngRaw []byte
-		hasText, hasANSI, hasHTML, hasRTF, hasDIB, hasPNG bool
-	)
-	func() {
+	raw, excluded := func() (rawReading, bool) {
 		defer closeClipboard.Call()
-		textRaw, hasText = clipboardBytes(cfUnicodeText)
-		if !hasText {
-			ansiRaw, hasANSI = clipboardBytes(cfText)
-		}
-		if format := htmlClipboardFormat(); format != 0 {
-			htmlRaw, hasHTML = clipboardBytes(format)
-		}
-		if format := rtfClipboardFormat(); format != 0 {
-			rtfRaw, hasRTF = clipboardBytes(format)
-		}
-		if raw, ok := clipboardBytes(cfDIBV5); ok {
-			dibRaw, hasDIB = raw, true
-		} else if raw, ok := clipboardBytes(cfDIB); ok {
-			dibRaw, hasDIB = raw, true
-		}
-		if format := pngClipboardFormat(); format != 0 {
-			pngRaw, hasPNG = clipboardBytes(format)
-		}
-		if handle, _, _ := getClipboardData.Call(cfHDrop); handle != 0 {
-			out.Files = readDropFiles(handle)
-		}
+		return copyFormats(win32Formats{})
 	}()
-	if hasText {
-		out.Text = decodeUTF16Z(textRaw)
-	} else if hasANSI {
-		out.Text = decodeANSI(ansiRaw)
+	if excluded {
+		return Reading{Excluded: true}, nil
 	}
-	if hasHTML {
-		out.HTML = extractHTMLFragment(htmlRaw)
+	return raw.decode(), nil
+}
+
+// rawReading holds the copied bytes of each format, nil when it was absent.
+type rawReading struct {
+	text, ansi, html, rtf, dib, png []byte
+	files                           []string
+}
+
+// copyFormats copies every representation, or none when the copy is excluded.
+// The markers are checked in the same open session as the content, so another
+// application cannot replace one between the two.
+func copyFormats(formats openFormats) (raw rawReading, excluded bool) {
+	if historyExcluded(formats) {
+		return rawReading{}, true
 	}
-	if hasRTF {
-		out.RTF = string(trimNUL(rtfRaw))
+	named := func(name string) []byte {
+		format := formats.register(name)
+		if format == 0 {
+			return nil
+		}
+		data, _ := formats.bytes(format)
+		return data
 	}
-	if hasPNG {
-		out.PNG = validatedPNG(pngRaw)
+	var ok bool
+	if raw.text, ok = formats.bytes(cfUnicodeText); !ok {
+		raw.ansi, _ = formats.bytes(cfText)
 	}
-	if len(out.PNG) == 0 && hasDIB {
-		out.PNG, _ = dibToPNG(dibRaw)
+	raw.html = named(htmlFormatName)
+	raw.rtf = named(rtfFormatName)
+	if raw.dib, ok = formats.bytes(cfDIBV5); !ok {
+		raw.dib, _ = formats.bytes(cfDIB)
+	}
+	raw.png = named(pngFormatName)
+	raw.files = formats.files()
+	return raw, false
+}
+
+func (raw rawReading) decode() Reading {
+	out := Reading{Files: raw.files}
+	if raw.text != nil {
+		out.Text = decodeUTF16Z(raw.text)
+	} else if raw.ansi != nil {
+		out.Text = decodeANSI(raw.ansi)
+	}
+	if raw.html != nil {
+		out.HTML = extractHTMLFragment(raw.html)
+	}
+	out.RTF = string(trimNUL(raw.rtf))
+	if raw.png != nil {
+		out.PNG = validatedPNG(raw.png)
+	}
+	if len(out.PNG) == 0 && raw.dib != nil {
+		out.PNG, _ = dibToPNG(raw.dib)
 	}
 	if out.Text == "" && out.HTML == "" && out.RTF == "" && len(out.PNG) == 0 && len(out.Files) == 0 {
-		return Reading{}, nil
+		return Reading{}
 	}
-	return out, nil
+	return out
 }
 
 // validatedPNG accepts apps that publish only the registered "PNG" format

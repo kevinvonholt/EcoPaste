@@ -3,6 +3,7 @@ package clipboard
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -207,5 +208,60 @@ func TestWatcherUsesStableSnapshotOnceWhenPasteboardChangesDuringRead(t *testing
 	}
 	if captures != 1 {
 		t.Fatalf("capture count after settled poll = %d, want 1", captures)
+	}
+}
+
+// scriptedSource answers each read in turn and moves its counter after the
+// reads that say so, as a copy landing in the middle of a snapshot does.
+type scriptedSource struct {
+	count int
+	reads []scriptedRead
+}
+
+type scriptedRead struct {
+	text    string
+	err     error
+	changes bool
+}
+
+func (s *scriptedSource) ChangeCount() int { return s.count }
+
+func (s *scriptedSource) Read() (Payload, SourceApp, error) {
+	next := s.reads[0]
+	s.reads = s.reads[1:]
+	if next.changes {
+		s.count++
+	}
+	return Payload{Text: next.text}, SourceApp{ID: next.text}, next.err
+}
+
+// A source reports a copy its owner excluded from history as an empty payload.
+func TestWatcherNeverReplaysAReplacedSnapshot(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		reads []scriptedRead
+		want  []string
+		fails bool
+	}{
+		{"excluded copy replaces an ordinary one", []scriptedRead{{text: "ordinary", changes: true}, {}}, []string{""}, false},
+		{"ordinary copy replaces an excluded one", []scriptedRead{{changes: true}, {text: "ordinary"}}, []string{"ordinary"}, false},
+		{"second read fails", []scriptedRead{{text: "ordinary", changes: true}, {err: errors.New("busy")}}, nil, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source := &scriptedSource{count: 1, reads: test.reads}
+			var captured []string
+			watcher := &Watcher{Source: source, Capture: func(_ context.Context, payload Payload, app SourceApp) {
+				if app.ID != payload.Text {
+					t.Errorf("payload %q arrived with source %q", payload.Text, app.ID)
+				}
+				captured = append(captured, payload.Text)
+			}}
+			if _, err := watcher.Poll(context.Background()); (err != nil) != test.fails {
+				t.Fatalf("Poll() error = %v", err)
+			}
+			if !slices.Equal(captured, test.want) {
+				t.Fatalf("captured = %q, want %q", captured, test.want)
+			}
+		})
 	}
 }

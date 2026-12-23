@@ -34,6 +34,7 @@ Windows 日用分支以 v2.1.0 为基线。[独立构建与验证记录](./26-wi
 | C-18 | P1 | 监听暂停 | `WatcherPause`、托盘 | 暂停停止采样 ticker，以事件恢复，watcher 等待事件而不退出 | 已通过 | 既有真机托盘暂停/恢复验证；`TestWatcherPollSkipsWhilePaused`、`TestWatcherStopsPollingWhilePausedAndResumes`、`TestCanceledPollDoesNotReadPasteboard` 覆盖无轮询、恢复及取消 |
 | C-19 | P2 | 复制与粘贴音效 | `clipboard/sound.rs` | NSGo 异步加载、单路播放 | 迁移中 | `TestSoundOnlyAfterSuccessfulClipboardAction`、`TestSoundSelectionAndBurstPlayback` 已通过，覆盖写回去重、发送失败和连续触发。跨应用粘贴与实际听感待真机验收。见 [音效记录](./23-clipboard-sounds.md) |
 | C-20 | P1 | 手动读取剪贴板 | `read_clipboard` | 已移除（2026-12-15 产品调整）：手动读取属于内部行为，不暴露给用户；托盘入口、提示文案与强制读取分支一并删除 | 已移除（产品调整） | 自动监听与历史采集不受影响；`TestWatcherPollReadsOnlyChanges`、`TestWatcherStopsPollingWhilePausedAndResumes`、`TestCanceledPollDoesNotReadPasteboard` |
+| C-21 | P0 | 来源应用隐私标记（仅 Windows） | 无 | 读取内容前检查 `ExcludeClipboardContentFromMonitorProcessing`、`Clipboard Viewer Ignore` 与 `CanIncludeInClipboardHistory`；macOS 的 `org.nspasteboard.*` 标记尚未处理 | 迁移中（待配合真实密码管理器验收） | 独立窗口站中的真实 Win32 剪贴板测试；`TestClipboardHistoryMarkers`、`TestPresenceMarkersAreNotRendered`、`TestUncheckableMarkersExclude`、`TestExcludedCopyLeavesNoTrace`、`TestMarkdownExportRefusesExcludedCopy`、`TestWatcherNeverReplaysAReplacedSnapshot` |
 
 ## 2. 数据、历史与存储
 
