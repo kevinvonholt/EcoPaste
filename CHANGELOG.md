@@ -10,7 +10,7 @@
 
 ### 🐛 Bug Fixes
 
-* Leave out of history on Windows anything the source app marks as private, such as passwords copied from a password manager that sets this mark
+* Leave out of history anything the source app marks as private, such as passwords copied from a password manager that sets this mark
 
 ### ⚠️ Upgrade Notice
 
