@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"image/png"
+	"runtime"
 	"slices"
 	"sync"
 	"syscall"
@@ -94,6 +95,28 @@ func PasteboardChangeCount() int {
 	return int(uint32(count))
 }
 
+// withOpenClipboard runs use while the clipboard is open.
+func withOpenClipboard(use func() error) error {
+	return onOneThread(func() error {
+		if err := open(); err != nil {
+			return err
+		}
+		defer closeClipboard.Call()
+		return use()
+	})
+}
+
+// onOneThread keeps fn on a single OS thread. Windows ties an open clipboard
+// to the thread that opened it, while Go may resume a goroutine on another one
+// after a call that blocks, such as waiting for an application to render an
+// image. The remaining reads would then fail and CloseClipboard would leave
+// the clipboard locked for every application.
+func onOneThread(fn func() error) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	return fn()
+}
+
 func open() error {
 	var last error
 	for attempt := 0; attempt < 5; attempt++ {
@@ -114,13 +137,14 @@ func open() error {
 // clipboard copy happens while the Win32 clipboard is open; decoding HTML and
 // images runs afterwards so other applications are not blocked by the work.
 func ReadPasteboard() (Reading, error) {
-	if err := open(); err != nil {
+	var raw rawReading
+	var excluded bool
+	if err := withOpenClipboard(func() error {
+		raw, excluded = copyFormats(win32Formats{})
+		return nil
+	}); err != nil {
 		return Reading{}, err
 	}
-	raw, excluded := func() (rawReading, bool) {
-		defer closeClipboard.Call()
-		return copyFormats(win32Formats{})
-	}()
 	if excluded {
 		return Reading{Excluded: true}, nil
 	}
@@ -487,25 +511,23 @@ func WritePasteboard(content WriteContent) error {
 		}
 	}
 
-	if err := open(); err != nil {
-		return err
-	}
-	defer closeClipboard.Call()
-	if ok, _, err := emptyClipboard.Call(); ok == 0 {
-		return fmt.Errorf("empty clipboard: %w", err)
-	}
-	for i := range entries {
-		ok, _, err := setClipboardData.Call(entries[i].format, entries[i].handle)
-		if ok == 0 {
-			return fmt.Errorf("set clipboard data: %w", err)
+	return withOpenClipboard(func() error {
+		if ok, _, err := emptyClipboard.Call(); ok == 0 {
+			return fmt.Errorf("empty clipboard: %w", err)
 		}
-		// Ownership moved to the system; do not free this handle.
-		entries[i].handle = 0
-	}
-	if len(entries) == 0 {
-		return i18n.Error(i18n.ErrorPasteboardTextWrite)
-	}
-	return nil
+		for i := range entries {
+			ok, _, err := setClipboardData.Call(entries[i].format, entries[i].handle)
+			if ok == 0 {
+				return fmt.Errorf("set clipboard data: %w", err)
+			}
+			// Ownership moved to the system; do not free this handle.
+			entries[i].handle = 0
+		}
+		if len(entries) == 0 {
+			return i18n.Error(i18n.ErrorPasteboardTextWrite)
+		}
+		return nil
+	})
 }
 
 func encodeDropFiles(files []string) []byte {

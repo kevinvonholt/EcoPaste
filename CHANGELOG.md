@@ -12,6 +12,7 @@
 ### 🐛 Bug Fixes
 
 * Leave out of history anything the source app marks as private, such as passwords copied from a password manager that sets this mark
+* Fix Windows sometimes missing a copy, most often a screenshot, and leaving the clipboard locked for other apps
 
 ### ⚠️ Upgrade Notice
 
