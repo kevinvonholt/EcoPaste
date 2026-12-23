@@ -21,13 +21,16 @@ const (
 	TypeFileURL = "public.file-url"
 )
 
-// Reading is everything one pasteboard snapshot can provide.
+// Reading is everything one pasteboard snapshot can provide. Excluded means the
+// owning application asked history tools to skip the copy; nothing else is set
+// then, because its content was never requested.
 type Reading struct {
-	Text  string
-	HTML  string
-	RTF   string
-	PNG   []byte
-	Files []string
+	Text     string
+	HTML     string
+	RTF      string
+	PNG      []byte
+	Files    []string
+	Excluded bool
 }
 
 // AppInfo identifies the application that put content on the pasteboard.
@@ -57,7 +60,7 @@ func ReadPasteboard() (Reading, error) {
 	apple.WithAutoreleasePool(func() {
 		r = readBoard(generalPasteboard())
 	})
-	if r.Text == "" && r.HTML == "" && r.RTF == "" && len(r.PNG) == 0 && len(r.Files) == 0 {
+	if !r.Excluded && r.Text == "" && r.HTML == "" && r.RTF == "" && len(r.PNG) == 0 && len(r.Files) == 0 {
 		return Reading{}, nil
 	}
 	return r, nil
@@ -66,6 +69,9 @@ func ReadPasteboard() (Reading, error) {
 // readBoard snapshots one pasteboard, so capture and drag round-trip tests read
 // the exact same representations.
 func readBoard(p objc.ID) Reading {
+	if historyExcluded(p) {
+		return Reading{Excluded: true}
+	}
 	var r Reading
 	r.Text = boardString(p, TypeString)
 	r.HTML = boardString(p, TypeHTML)
