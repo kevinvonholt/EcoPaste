@@ -14,7 +14,6 @@ import (
 
 	"github.com/ayangweb/EcoPaste/internal/clipboard"
 	"github.com/ayangweb/EcoPaste/internal/i18n"
-	"github.com/ayangweb/EcoPaste/internal/native/windows"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -128,8 +127,8 @@ func (h *windowsHistory) reportMarkdownFailure(ctx context.Context, err error) {
 }
 
 func readClipboardText() (clipboard.Payload, error) {
-	reading, err := windows.ReadPasteboard()
-	if err != nil {
+	reading, err := readPasteboard()
+	if err != nil || reading.Excluded {
 		return clipboard.Payload{}, err
 	}
 	return clipboard.Payload{Text: reading.Text, HTML: reading.HTML}, nil

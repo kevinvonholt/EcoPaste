@@ -3,6 +3,7 @@
 package desktopapp
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/ayangweb/EcoPaste/internal/clipboard"
 	"github.com/ayangweb/EcoPaste/internal/database"
 	"github.com/ayangweb/EcoPaste/internal/i18n"
+	"github.com/ayangweb/EcoPaste/internal/native/windows"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -324,4 +326,32 @@ func TestSaveClipboardMarkdownReportsFailures(t *testing.T) {
 	app.WaitUntil(5*time.Second, func() bool { return len(app.Alerts()) == 1 })
 	cancel()
 	<-done
+}
+
+func TestMarkdownExportRefusesExcludedCopy(t *testing.T) {
+	stubPasteboard(t, func() (windows.Reading, error) { return leakyReading(), nil })
+	logs := captureLogs(t)
+	if payload, err := readClipboardText(); err != nil || payload.Text != "" || payload.HTML != "" {
+		t.Fatalf("readClipboardText() = %+v, %v", payload, err)
+	}
+	var dest string
+	app, history, _, _ := newMarkdownExport(t, &dest)
+	history.markdown.read = readClipboardText
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		history.SaveClipboardMarkdown(context.Background())
+	}()
+	app.WaitUntil(5*time.Second, func() bool { return len(app.Alerts()) == 1 })
+	if got := app.Alerts()[0].Message; got != i18n.T(i18n.ErrorMarkdownNoText) {
+		t.Errorf("alert = %q", got)
+	}
+	app.Answer(0)
+	<-done
+	if len(app.Saves) != 0 {
+		t.Error("a save dialog opened for an excluded copy")
+	}
+	if bytes.Contains(logs.Bytes(), []byte(protectedCanary)) {
+		t.Errorf("logged %q", logs.String())
+	}
 }
