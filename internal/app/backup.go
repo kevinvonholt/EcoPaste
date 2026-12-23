@@ -192,10 +192,13 @@ type backupMergeOutcome struct {
 // Keep the usual best-effort reload for imports, except when registration
 // needs to confirm that a visible shortcut can displace a hidden binding.
 func (o backupMergeOutcome) reloadShortcuts(store *settings.Store, reload func() error) error {
-	if !o.shortcuts.displacedMarkdown {
-		return reload()
+	err := reload()
+	key := o.shortcuts.displacedBy
+	failure, ok := errors.AsType[*hotKeyRegistrationError](err)
+	if !ok || !failure.failed[key] {
+		return err
 	}
-	return o.shortcuts.registerOrRestore(store, reload)
+	return o.shortcuts.rollback(store, key, err, reload)
 }
 
 func (r *clipboardRuntime) mergeBackup(ctx context.Context, path, password string, store *settings.Store) (backupMergeOutcome, error) {

@@ -72,41 +72,53 @@ func (m *settingsModel) applyShortcut(path string, value any) error {
 	if m.onShortcutsChanged == nil {
 		return nil
 	}
-	return change.registerOrRestore(m.store, func() error { return m.onShortcutsChanged(key) })
+	reload := func() error { return m.onShortcutsChanged(key) }
+	if err := reload(); err != nil {
+		return change.rollback(m.store, key, err, reload)
+	}
+	return nil
 }
 
 type shortcutChange struct {
-	before, after     settings.Shortcuts
-	displacedMarkdown bool
+	before, after settings.Shortcuts
+	displacedBy   string
 }
 
 // macOS cannot edit or register the Windows Markdown binding. Preserve it
 // unless the resulting profile assigns its key to a visible action.
 func (c *shortcutChange) reconcile(before settings.Shortcuts, next *settings.Shortcuts) {
 	c.before = before
-	c.displacedMarkdown = next.MarkdownConflicts()
-	if c.displacedMarkdown {
+	c.displacedBy = next.BindingConflict("saveMarkdown")
+	if c.displacedBy != "" {
 		next.SaveMarkdown = ""
 	}
 	c.after = *next
 }
 
-func (c shortcutChange) registerOrRestore(store *settings.Store, reload func() error) error {
-	err := reload()
-	if err == nil {
-		return nil
-	}
-	// Registration may have waited on the main thread while another edit
-	// or backup took ownership. Compare and restore under the same lock.
+// Roll back only the failed binding. An independent edit can commit while
+// registration waits on the main thread, so compare and restore atomically.
+func (c shortcutChange) rollback(store *settings.Store, key string, err error, reload func() error) error {
 	restored := false
 	_, rollbackErr := store.UpdateWithShortcuts(map[string]any{}, func(current settings.Shortcuts, next *settings.Shortcuts) {
-		if current.OpenClipboard != c.after.OpenClipboard || current.OpenPreference != c.after.OpenPreference {
+		if current.Binding(key) != c.after.Binding(key) {
 			return
 		}
-		next.OpenClipboard = c.before.OpenClipboard
-		next.OpenPreference = c.before.OpenPreference
-		if c.displacedMarkdown && current.SaveMarkdown == "" {
-			next.SaveMarkdown = c.before.SaveMarkdown
+		// A merge may have reassigned the old combination. Leave the failed
+		// action unassigned in that case so the new owner keeps its binding.
+		restore := func(action string, binding *string) {
+			*binding = c.before.Binding(action)
+			if next.BindingConflict(action) != "" {
+				*binding = ""
+			}
+		}
+		switch key {
+		case "openClipboard":
+			restore(key, &next.OpenClipboard)
+		case "openPreference":
+			restore(key, &next.OpenPreference)
+		}
+		if c.displacedBy == key && current.SaveMarkdown == "" {
+			restore("saveMarkdown", &next.SaveMarkdown)
 		}
 		restored = *next != current
 	})
@@ -117,6 +129,9 @@ func (c shortcutChange) registerOrRestore(store *settings.Store, reload func() e
 		return err
 	}
 	if rollbackErr := reload(); rollbackErr != nil {
+		if failure, ok := errors.AsType[*hotKeyRegistrationError](rollbackErr); ok && !failure.failed[key] {
+			return err
+		}
 		return fmt.Errorf(i18n.T(i18n.ShortcutRestoreRegister), err, rollbackErr)
 	}
 	return err

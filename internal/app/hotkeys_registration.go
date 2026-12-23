@@ -87,21 +87,38 @@ func (k *hotKeySet) registrationFinished(owner *core.Scope, request *hotKeyReque
 	request.done(err)
 }
 
+// Keep the first localized warning for display, but identify every failed
+// binding so a backup merge can distinguish independent registrations.
+type hotKeyRegistrationError struct {
+	error
+	failed map[string]bool
+}
+
 func hotKeyResult(bindings []hotKeyBinding, changed string) (error, bool) {
-	var result error
+	var result *hotKeyRegistrationError
 	pending := false
 	for _, binding := range bindings {
 		state := binding.handle.State()
 		pending = pending || state == desktop.HotKeyPending
-		if result != nil || changed != "" && binding.id != changed {
+		if changed != "" && binding.id != changed {
 			continue
 		}
+		var err error
 		switch state {
 		case desktop.HotKeyTaken:
-			result = fmt.Errorf(i18n.T(i18n.ShortcutOccupied), binding.key)
+			err = fmt.Errorf(i18n.T(i18n.ShortcutOccupied), binding.key)
 		case desktop.HotKeyUnsupported:
-			result = fmt.Errorf(i18n.T(i18n.ShortcutRegister), binding.key)
+			err = fmt.Errorf(i18n.T(i18n.ShortcutRegister), binding.key)
+		default:
+			continue
 		}
+		if result == nil {
+			result = &hotKeyRegistrationError{error: err, failed: make(map[string]bool)}
+		}
+		result.failed[binding.id] = true
+	}
+	if result == nil {
+		return nil, pending
 	}
 	return result, pending
 }

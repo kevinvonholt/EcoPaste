@@ -389,10 +389,19 @@ func validateOneOf[T comparable](field string, value T, allowed ...T) error {
 	return fmt.Errorf("%s is invalid: %v", field, value)
 }
 
-// MarkdownConflicts uses the same comparison as global shortcut validation.
-func (s Shortcuts) MarkdownConflicts() bool {
-	key := normalizeShortcut(s.SaveMarkdown)
-	return key != "" && (key == normalizeShortcut(s.OpenClipboard) || key == normalizeShortcut(s.OpenPreference))
+// BindingConflict returns the other action using the same combination,
+// with the same normalization as global shortcut validation.
+func (s Shortcuts) BindingConflict(key string) string {
+	combo := normalizeShortcut(s.Binding(key))
+	if combo == "" {
+		return ""
+	}
+	for _, other := range []string{"openClipboard", "openPreference", "saveMarkdown"} {
+		if other != key && combo == normalizeShortcut(s.Binding(other)) {
+			return other
+		}
+	}
+	return ""
 }
 
 func normalizeShortcut(value string) string {
